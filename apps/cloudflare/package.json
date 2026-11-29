@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.1",
-    "@cloudflare/workers-types": "^5.20261110.1",
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@eslint/js": "^10.0.1",
     "@vitest/coverage-istanbul": "5.1.0",
     "eslint": "^10.14.0",
