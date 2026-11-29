@@ -385,6 +385,55 @@ describe('sending too much', () => {
       room.pendingRolls = 0;
     });
   }, 90_000);
+
+  it('counts a request with lines alike once toward what a seat may ask, and each line toward what the room may wait on', async () => {
+    const roomKey = await createRoom();
+    const roller = await join(roomKey, 'roller');
+    const line = (identifier: string) => ({
+      message: contextOf(identifier, 1, 0.5, { parentIdentifier: 'main', value: '', attributes: {} }, 'chat'),
+      command: '1d6',
+    });
+    const ask = (identifier: string) => ({
+      eventName: AuthorityEvent.ROLL_REQUEST,
+      data: { ...line(identifier), gameSystem: 'DiceBot', speaker: 'roller', alike: [line(`${identifier}-alike`)] },
+    });
+    roller.client.emit([
+      { eventName: SyncEvent.UPDATE, data: chatTabList() },
+      { eventName: SyncEvent.UPDATE, data: listedTabOf('main', { plCanView: true, guestCanView: true }) },
+    ]);
+
+    roller.client.emit(
+      Array.from({ length: MAX_ROLLS_PER_WINDOW + 1 }, (_, i) => ask(`r${i}`)),
+      '@authority'
+    );
+    const rolled = new Set<string>();
+    const refused: unknown[] = [];
+    while (rolled.size < MAX_ROLLS_PER_WINDOW * 2 || refused.length === 0) {
+      for (const event of await roller.client.events()) {
+        if (event.eventName === AuthorityEvent.ROLL_REJECTED) refused.push(event.data);
+        else rolled.add((event.data as ObjectContext).identifier);
+      }
+    }
+    await roller.client.expectQuiet();
+    expect(rolled.size).toBe(MAX_ROLLS_PER_WINDOW * 2);
+    expect(refused).toEqual([
+      { identifier: `r${MAX_ROLLS_PER_WINDOW}`, reason: 'rate-limited' },
+      { identifier: `r${MAX_ROLLS_PER_WINDOW}-alike`, reason: 'rate-limited' },
+    ]);
+
+    await inside(roomKey, (room) => {
+      room.pendingRolls = MAX_PENDING_ROLLS - 1;
+    });
+    const other = await join(roomKey, 'other');
+    other.client.emit([ask('waiting')], '@authority');
+    expect((await other.client.events()).map((event) => event.data)).toEqual([
+      { identifier: 'waiting', reason: 'busy' },
+      { identifier: 'waiting-alike', reason: 'busy' },
+    ]);
+    await inside(roomKey, (room) => {
+      room.pendingRolls = 0;
+    });
+  }, 90_000);
 });
 
 describe('a login that runs out while connected', () => {

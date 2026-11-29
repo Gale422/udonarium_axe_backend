@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkerLoader, loadGameSystem, unwrapDefault } from '../../src/core/dice/bcdice.js';
-import { encodeDetail, rollLine } from '../../src/core/dice/roll.js';
+import { SharedFaces, encodeDetail, rollLine } from '../../src/core/dice/roll.js';
+import type { Rolled } from '../../src/core/dice/roll.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -51,7 +52,7 @@ describe('rollLine', () => {
 
   it('leaves a line the system does not take, or one that breaks it', async () => {
     const system = await loadGameSystem('DiceBot');
-    const evaluate = vi.spyOn(system as NonNullable<typeof system>, 'eval');
+    const evaluate = vi.spyOn((system as NonNullable<typeof system>).prototype, 'eval');
 
     evaluate.mockReturnValueOnce(null);
     const nothing = await rollLine('DiceBot', '1d6');
@@ -61,6 +62,83 @@ describe('rollLine', () => {
     const broken = await rollLine('DiceBot', '1d6');
 
     expect([nothing, broken]).toEqual([null, null]);
+  });
+});
+
+/** The faces a roll's dice showed, in turn, as its dicebot holds them. */
+const facesOf = (rolled: Rolled | null) =>
+  (JSON.parse((rolled as Rolled).dicebot) as { faces: { sides: number; value: number }[] }).faces.map(
+    ({ sides, value }) => [sides, value]
+  );
+
+describe('SharedFaces', () => {
+  /** A die thrower giving the faces listed, in turn, and counting how many it threw. */
+  const thrower = (faces: number[]) => {
+    const thrown: number[] = [];
+    return {
+      thrown,
+      throw: (sides: number) => {
+        const face = faces[thrown.length] ?? sides;
+        thrown.push(sides);
+        return face;
+      },
+    };
+  };
+
+  it('shows every roll after the first the faces the first threw, in turn, throwing none afresh', () => {
+    const faces = new SharedFaces();
+    const dice = thrower([3, 4]);
+
+    const first = faces.forRoll(dice.throw);
+    expect([first(6), first(6)]).toEqual([3, 4]);
+    const second = faces.forRoll(dice.throw);
+    expect([second(6), second(6)]).toEqual([3, 4]);
+    expect(dice.thrown).toHaveLength(2);
+  });
+
+  it('throws afresh a die of other sides than the one thrown at its turn, and keeps the first’s face', () => {
+    const faces = new SharedFaces();
+    const dice = thrower([3, 17, 5]);
+    const first = faces.forRoll(dice.throw);
+    first(6);
+
+    const second = faces.forRoll(dice.throw);
+    expect(second(20)).toBe(17);
+    const third = faces.forRoll(dice.throw);
+    expect(third(6)).toBe(3);
+  });
+
+  it('keeps a die thrown past the end of what was thrown, for the rolls after to show', () => {
+    const faces = new SharedFaces();
+    const dice = thrower([2, 6, 1]);
+    faces.forRoll(dice.throw)(6);
+
+    const longer = faces.forRoll(dice.throw);
+    expect([longer(6), longer(6)]).toEqual([2, 6]);
+    const after = faces.forRoll(dice.throw);
+    expect([after(6), after(6), after(6)]).toEqual([2, 6, 1]);
+    expect(dice.thrown).toHaveLength(3);
+  });
+
+  it('carries the faces from one line BCDice rolls to the next, each worked out with its own numbers', async () => {
+    const faces = new SharedFaces();
+
+    const first = await rollLine('SwordWorld2.5', '2d6+5', faces);
+    const second = await rollLine('SwordWorld2.5', '2d6+6', faces);
+    // A longer line shows the faces thrown so far, and keeps the die past them for the lines after.
+    const longer = await rollLine('DiceBot', '3d6', faces);
+    const after = await rollLine('DiceBot', '3d6', faces);
+    // A die of other sides is thrown afresh, and the faces kept stay as they were.
+    await rollLine('DiceBot', '1d100', faces);
+    const last = await rollLine('DiceBot', '2d6', faces);
+
+    const total = facesOf(first).reduce((sum, [, value]) => sum + value, 0);
+    expect(first?.text).toContain(`→ ${total + 5}`);
+    expect(second?.text).toContain(`→ ${total + 6}`);
+    expect(facesOf(second)).toEqual(facesOf(first));
+    expect(facesOf(longer).slice(0, 2)).toEqual(facesOf(first));
+    expect(facesOf(after)).toEqual(facesOf(longer));
+    expect(facesOf(last)).toEqual(facesOf(first));
   });
 });
 

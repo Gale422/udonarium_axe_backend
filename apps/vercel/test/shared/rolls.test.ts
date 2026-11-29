@@ -4,6 +4,7 @@ import {
   ASSET_REMOVAL_PREFIX,
   AUTHORITY_PEER_ID,
   AuthorityEvent,
+  MAX_ROLL_ALIKE,
   MAX_VERSION_STEP,
   SyncEvent,
 } from '../../contracts/protocol.js';
@@ -308,6 +309,181 @@ describe('rolling on the server', () => {
     ]);
 
     await bob.expectQuiet();
+  });
+});
+
+describe('rolling a line aimed at several targets alike', () => {
+  /** One more line of a request: the result line asked for, its command, and the rest. */
+  const line = (identifier: string, command: string, extra: Record<string, unknown> = {}, tab = 'main') => ({
+    message: prepared(identifier, tab),
+    command,
+    ...extra,
+  });
+  const identifierOf = (event: { data: unknown }) => (event.data as Message).identifier;
+  const facesIn = (message: Message) =>
+    (JSON.parse(attributes(message).dicebot as string) as { faces: { value: number }[] }).faces.map(
+      ({ value }) => value
+    );
+  const told = (events: { data: unknown }[]) => events.map((event) => event.data);
+
+  it('rolls each line with the dice of the lines before it, and hands them out together in turn', async () => {
+    const { alice, bob } = await room();
+
+    alice.emit(
+      [
+        rollRequest('aimed-a', '2d6+5', {
+          suffix: ' [Goblin A]',
+          alike: [line('aimed-b', '2d6+6', { suffix: ' [Goblin B]' }), line('aimed-c', '3d6')],
+        }),
+      ],
+      AUTHORITY_PEER_ID
+    );
+
+    const events = await bob.events();
+    expect(events.map((event) => [event.eventName, identifierOf(event)])).toEqual([
+      [SyncEvent.UPDATE, 'aimed-a'],
+      [SyncEvent.UPDATE, 'aimed-b'],
+      [SyncEvent.UPDATE, 'aimed-c'],
+    ]);
+    const [a, b, c] = events.map((event) => event.data as Message);
+    const faces = facesIn(a);
+    const sum = faces[0] + faces[1];
+    const longer = facesIn(c);
+    const longerSum = longer.reduce((total, face) => total + face, 0);
+    expect(faces).toHaveLength(2);
+    expect(facesIn(b)).toEqual(faces);
+    expect(longer.slice(0, 2)).toEqual(faces);
+    expect(a.syncData.value).toBe(`DiceBot : (2D6+5) → ${sum}[${faces.join(',')}]+5 → ${sum + 5} [Goblin A]`);
+    expect(b.syncData.value).toBe(`DiceBot : (2D6+6) → ${sum}[${faces.join(',')}]+6 → ${sum + 6} [Goblin B]`);
+    expect(c.syncData.value).toBe(`DiceBot : (3D6) → ${longerSum}[${longer.join(',')}] → ${longerSum}`);
+    for (const message of [a, b, c]) {
+      expect(attributes(message)).toMatchObject({
+        tag: 'system',
+        name: '<BCDice：Alice>',
+        from: 'System-BCDice',
+        originFrom: 'user-alice',
+        serverRoll: true,
+      });
+    }
+    expect((await alice.events()).map(identifierOf)).toEqual(['aimed-a', 'aimed-b', 'aimed-c']);
+  });
+
+  it('rolls as many lines alike as a request may hold', async () => {
+    const { alice, bob } = await room();
+    const alike = Array.from({ length: MAX_ROLL_ALIKE }, (_, i) => line(`most-${i}`, '1d1'));
+
+    alice.emit([rollRequest('most', '1d1', { alike })]);
+
+    expect((await bob.events()).map(identifierOf)).toEqual([
+      'most',
+      ...Array.from({ length: MAX_ROLL_ALIKE }, (_, i) => `most-${i}`),
+    ]);
+  });
+
+  it('judges each line secret or not by its own command', async () => {
+    const { alice } = await room();
+
+    alice.emit([rollRequest('open', '1d1', { alike: [line('hidden', 's1d1')] })]);
+
+    expect((await alice.events()).map((event) => [attributes(event.data).tag, attributes(event.data).name])).toEqual([
+      ['system', '<BCDice：Alice>'],
+      ['system secret', '<Secret-BCDice：Alice>'],
+    ]);
+  });
+
+  it('leaves out a line that is not a command, and tells of it alone', async () => {
+    const { alice, bob } = await room();
+
+    alice.emit([rollRequest('first', '1d1', { alike: [line('chatter', 'hello'), line('later', '1d1')] })]);
+
+    expect((await bob.events()).map(identifierOf)).toEqual(['first', 'later']);
+    expect((await alice.events()).map(identifierOf)).toEqual(['first', 'later']);
+    expect(told(await alice.events())).toEqual([{ identifier: 'chatter', reason: 'not-a-command' }]);
+  });
+
+  it('rolls none of a request one of whose lines does not pass, and tells each line why', async () => {
+    const { alice, bob, carol } = await room();
+
+    alice.emit([rollRequest('bad-1', '1d1', { alike: [line('bad-2', '1d1', { suffix: '\n→ 成功' })] })]);
+    alice.emit([rollRequest('away-1', '1d1', { alike: [line('away-2', '1d1', {}, 'elsewhere')] })]);
+    alice.emit([rollRequest('twin', '1d1', { alike: [line('twin-2', '1d1'), line('twin', '1d1')] })]);
+    alice.emit([rollRequest('torn', '1d1', { alike: [null, { message: 'x' }, { message: { identifier: 'read' } }] })]);
+    carol.emit([rollRequest('guest-1', '1d1', { alike: [line('guest-2', '1d1', {}, 'players')] })]);
+
+    const invalid = (...identifiers: string[]) => identifiers.map((identifier) => ({ identifier, reason: 'invalid' }));
+    expect([
+      told(await alice.events()),
+      told(await alice.events()),
+      told(await alice.events()),
+      told(await alice.events()),
+    ]).toEqual([
+      invalid('bad-1', 'bad-2'),
+      invalid('away-1', 'away-2'),
+      invalid('twin', 'twin-2'),
+      invalid('torn', 'read'),
+    ]);
+    expect(told(await carol.events())).toEqual([
+      { identifier: 'guest-1', reason: 'not-allowed' },
+      { identifier: 'guest-2', reason: 'not-allowed' },
+    ]);
+    await bob.expectQuiet();
+  });
+
+  it('turns away more lines alike than a request may hold, telling of the first of them', async () => {
+    const { alice, bob } = await room();
+    const alike = Array.from({ length: MAX_ROLL_ALIKE + 1 }, (_, i) => line(`many-${i}`, '1d1'));
+
+    alice.emit([rollRequest('many', '1d1', { alike })]);
+
+    expect(told(await alice.events())).toEqual(
+      ['many', ...Array.from({ length: MAX_ROLL_ALIKE }, (_, i) => `many-${i}`)].map((identifier) => ({
+        identifier,
+        reason: 'invalid',
+      }))
+    );
+    await bob.expectQuiet();
+  });
+
+  it('answers nothing to a request all of whose lines are there, and rolls again only a line it left out', async () => {
+    const { alice, bob } = await room();
+    const partly = rollRequest('again-1', '1d1', { alike: [line('again-2', 'hello')] });
+    const whole = rollRequest('both-1', '1d1', { alike: [line('both-2', '1d1')] });
+    alice.emit([partly, whole]);
+    await bob.events();
+    await bob.events();
+    await alice.events();
+    await alice.events();
+    await alice.events();
+
+    alice.emit([partly, whole]);
+
+    expect(told(await alice.events())).toEqual([{ identifier: 'again-2', reason: 'not-a-command' }]);
+    await alice.expectQuiet();
+    await bob.expectQuiet();
+  });
+
+  it('hands out the lines placed before a failure, and tells of the rest', async () => {
+    const { roomKey, alice, bob } = await room();
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await harness.inside(roomKey, ({ host }) => {
+      const store = host.store();
+      const put = store.put.bind(store);
+      vi.spyOn(store, 'put')
+        .mockImplementationOnce(put)
+        .mockImplementationOnce(() => {
+          throw new Error('store broke');
+        });
+    });
+
+    alice.emit([rollRequest('kept', '1d1', { alike: [line('lost-1', '1d1'), line('lost-2', '1d1')] })]);
+
+    expect((await bob.events()).map(identifierOf)).toEqual(['kept']);
+    expect((await alice.events()).map(identifierOf)).toEqual(['kept']);
+    expect(told(await alice.events())).toEqual([
+      { identifier: 'lost-1', reason: 'failed' },
+      { identifier: 'lost-2', reason: 'failed' },
+    ]);
+    expect(failure).toHaveBeenCalledWith('Roll failed:', expect.any(Error));
   });
 });
 
