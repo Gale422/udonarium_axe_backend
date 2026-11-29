@@ -159,9 +159,9 @@ npm run typecheck
 npm test                 # Workersのランタイム（workerd）の中で。カバレッジ100%を要求
 ```
 
-テストは`@cloudflare/vitest-plugin`が持つwranglerとworkerdで動きます。
-`npm run dev`と`npm run deploy`も同じランタイムで動くよう、`wrangler`はその版に固定しています。
-上げるときは、`@cloudflare/vitest-plugin`が使う版に合わせてください（CIで確かめます）。
+テストは`@cloudflare/vitest-plugin`が持つminiflareとworkerdで動きます（1.9.0から、プラグインはwranglerを持ちません）。
+`npm run dev`と`npm run deploy`も同じランタイムで動くよう、`wrangler`は同じminiflareとworkerdを使う版に固定しています。
+上げるときは、`@cloudflare/vitest-plugin`と同じworkerdを使う版に合わせてください（CIで確かめます）。
 
 ## コミットとPull Request
 

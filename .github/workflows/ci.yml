@@ -143,9 +143,9 @@ jobs:
 
       - run: npm ci
 
-      # The tests run on the wrangler and workerd that @cloudflare/vitest-plugin carries. The wrangler for dev
-      # and deploy is kept at the same version, so that nothing runs on a runtime other than the tests'
-      # (upgrading wrangler alone fails here).
+      # The tests run on the miniflare and workerd that @cloudflare/vitest-plugin carries (it has not carried
+      # wrangler since 1.9.0). The wrangler for dev and deploy is kept at a version on the same workerd, so that
+      # nothing runs on a runtime other than the tests' (upgrading wrangler alone fails here).
       - name: Check that the tests and wrangler share one workerd
         run: test "$(npm query '#workerd' | jq '[.[].version] | unique | length')" = 1
 
