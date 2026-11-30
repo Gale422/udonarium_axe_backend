@@ -98,6 +98,9 @@ bin/php-cs-fixer fix     # 整形
 bin/php-cs-fixer check   # 整形の確認（CIと同じ）
 ```
 
+手元のDockerのイメージはPHP 8.5です。
+PHP 8.6は、カバレッジを取るpcovとPHP-CS-Fixerがまだ対応していないので、CIでPHPStanとPHPUnitだけを回しています（→ [テスト・CI・リリース](./ci.md)）。
+
 守ってほしいこと：
 
 - PHP 8.3で動く書きかたにする（8.4以降でしか使えない機能は使わない）
