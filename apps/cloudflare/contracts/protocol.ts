@@ -12,7 +12,7 @@
  */
 
 /** Raised when an envelope changes shape. The server refuses a hello of another version with protocol-mismatch. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /**
  * The room server's own peer id. It has a shape that cannot clash with a client's id.
@@ -672,6 +672,11 @@ export const AUTHORITY_ONLY_EVENTS: readonly string[] = [
  * place in the order, majorIndex is set to 0, and minorIndex to at least 0 and less than 1.
  * stamp, attachmentImageIdentifiers, replyTo, quoteOf and fixd are set back to their defaults, and
  * editHistory, disclosedAt, pseudoDeletedAt and afterWhisper* are removed.
+ *
+ * With alike, one request rolls several lines with the same dice (see RollLine). It is rolled whole
+ * or not at all: when any of its lines does not pass the checks, none is rolled, and ROLL_REJECTED
+ * comes for each of them with the same reason. Once rolled, a line that is not a command gets
+ * ROLL_REJECTED (not-a-command) on its own, and the rest are sent out.
  */
 export interface RollRequest {
   message: ObjectContext;
@@ -691,7 +696,36 @@ export interface RollRequest {
    * (invalid in ROLL_REJECTED).
    */
   suffix?: string;
+  /**
+   * The same line filled in for other targets, each rolled with the dice `command` threw, in turn,
+   * and said as a result line of its own: for a line aimed at several targets at once, where each
+   * target's own numbers make a command of its own. At most MAX_ROLL_ALIKE.
+   */
+  alike?: RollLine[];
 }
+
+/**
+ * One more line of a RollRequest, rolled with the dice of the lines before it, as Axe rolls a line
+ * aimed at several targets at once by itself.
+ *
+ * Its message, command and suffix are checked and filled in as those of the request itself, and
+ * gameSystem and speaker are the request's. The lines are rolled in turn, from the request's own,
+ * and are said in that order. Each roll takes its turn through the dice thrown for the lines before
+ * it, from the first: a die of the same sides as the one thrown at that turn shows the same face, a
+ * die of other sides is thrown afresh, and a die past the end of those thrown is thrown afresh and
+ * kept for the lines after it. Whether a line is secret is judged by its own command.
+ */
+export interface RollLine {
+  message: ObjectContext;
+  command: string;
+  suffix?: string;
+}
+
+/**
+ * The most lines a RollRequest's alike holds. A request with more is not rolled (invalid), and
+ * ROLL_REJECTED comes for its own line and for the first MAX_ROLL_ALIKE of them.
+ */
+export const MAX_ROLL_ALIKE = 50;
 
 /** The longest command in a ROLL_REQUEST (in characters). Axe rolls a longer line by itself. */
 export const MAX_ROLL_COMMAND_LENGTH = 4000;
@@ -705,7 +739,10 @@ export const MAX_ROLL_TARGET_NAME_LENGTH = 128;
  */
 export const RATE_WINDOW_SECONDS = 10;
 
-/** How many rolls one connection may ask for in RATE_WINDOW_SECONDS. Any more are refused with rate-limited. */
+/**
+ * How many rolls one connection may ask for in RATE_WINDOW_SECONDS. Any more are refused with
+ * rate-limited. A request counts once, however many lines its alike holds.
+ */
 export const MAX_ROLLS_PER_WINDOW = 20;
 
 /**
@@ -721,10 +758,10 @@ export const ACTIVE_REPORT_SECONDS = 5 * 60;
  * Why a ROLL_REQUEST was not rolled.
  *
  * - invalid: the request has the wrong form (the form of the result line, the tab it goes in, the
- *   version, the form of suffix, or something too big)
+ *   version, the form of suffix, two of its lines with the same identifier, or something too big)
  * - not-allowed: a guest tried to roll in a tab where guests cannot speak
  * - rate-limited: too many were asked for in a short time (MAX_ROLLS_PER_WINDOW)
- * - busy: too many dice are waiting to be rolled in the room
+ * - busy: too many lines are waiting to be rolled in the room
  * - not-a-command: it could not be rolled as a BCDice command (one that shows nothing even when Axe
  *   rolls it by itself)
  * - failed: something failed on the server while rolling

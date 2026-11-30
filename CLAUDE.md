@@ -44,7 +44,7 @@ SkyWay版の配信で使うトークン発行と、SkyWayを使わずに遊ぶ�
 - **Cloudflare版** — Workers・Durable Objects・R2、Hono、valibot。テストは`@cloudflare/vitest-plugin`（workerdの中）
 - **Vercel版** — Vercel Functions（Node）・Redis・Vercel Blob。テストは本物のRedisを使う（`docker compose up -d redis`）
 - **部屋のサーバーの共通** — `@msgpack/msgpack`、`bcdice`（サーバーで振るダイス）
-- **PHP版** — PHP 8.3〜8.5、PHPUnit、PHPStan、PHP-CS-Fixer（Dockerで動かす）
+- **PHP版** — PHP 8.3〜8.6、PHPUnit、PHPStan、PHP-CS-Fixer（Dockerで動かす）
 - **文書とリリース** — VitePress（`docs/`）、semantic-release
 
 ## 開発コマンド

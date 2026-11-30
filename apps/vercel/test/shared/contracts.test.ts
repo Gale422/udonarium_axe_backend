@@ -72,12 +72,9 @@ describe('the event contract', () => {
     expect(safeParse(rollRequestSchema, request).success).toBe(true);
   });
 
-  it.each(events.invalidRollRequests.map((request) => [request.suffix, request]))(
-    'turns away a request with the target %j',
-    (_name, request) => {
-      expect(safeParse(rollRequestSchema, request).success).toBe(false);
-    }
-  );
+  it.each(events.invalidRollRequests)('turns away the request for $message.identifier', (request) => {
+    expect(safeParse(rollRequestSchema, request).success).toBe(false);
+  });
 
   it('takes the role request', () => {
     expect(safeParse(roleRequestSchema, events.roleRequest).success).toBe(true);

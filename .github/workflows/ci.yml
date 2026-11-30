@@ -16,6 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         php: ["8.3", "8.4", "8.5"]
+        latest: [false]
+        # PHP 8.6 runs PHPStan and PHPUnit only. pcov has no release that builds on 8.6 yet (the fix is
+        # merged but not released), and PHP-CS-Fixer refuses PHP newer than 8.5. Move 8.6 up with the
+        # others, and the Docker image to 8.6, once both release support.
+        include:
+          - php: "8.6"
+            latest: true
     defaults:
       run:
         working-directory: apps/php
@@ -27,13 +34,16 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: pcov
-          coverage: pcov
+          # mbstring, which setup-php enables anyway, stands in on 8.6 for pcov: an empty value would read
+          # as false in the expression, and none would turn every shared extension off.
+          extensions: ${{ matrix.latest && 'mbstring' || 'pcov' }}
+          coverage: ${{ matrix.latest && 'none' || 'pcov' }}
 
       - name: Install dependencies
         run: composer update --no-interaction --prefer-dist
 
       - name: PHP-CS-Fixer
+        if: ${{ !matrix.latest }}
         run: vendor/bin/php-cs-fixer check --diff --format=checkstyle | vendor/bin/cs2pr
 
       - name: PHPStan
@@ -42,7 +52,12 @@ jobs:
       - uses: mheap/phpunit-matcher-action@v1
 
       - name: PHPUnit with coverage
+        if: ${{ !matrix.latest }}
         run: vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml --log-junit=junit.xml --display-deprecations
+
+      - name: PHPUnit
+        if: ${{ matrix.latest }}
+        run: vendor/bin/phpunit --log-junit=junit.xml --display-deprecations
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
@@ -143,9 +158,9 @@ jobs:
 
       - run: npm ci
 
-      # The tests run on the wrangler and workerd that @cloudflare/vitest-plugin carries. The wrangler for dev
-      # and deploy is kept at the same version, so that nothing runs on a runtime other than the tests'
-      # (upgrading wrangler alone fails here).
+      # The tests run on the miniflare and workerd that @cloudflare/vitest-plugin carries (it has not carried
+      # wrangler since 1.9.0). The wrangler for dev and deploy is kept at a version on the same workerd, so that
+      # nothing runs on a runtime other than the tests' (upgrading wrangler alone fails here).
       - name: Check that the tests and wrangler share one workerd
         run: test "$(npm query '#workerd' | jq '[.[].version] | unique | length')" = 1
 

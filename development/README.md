@@ -98,6 +98,9 @@ bin/php-cs-fixer fix     # 整形
 bin/php-cs-fixer check   # 整形の確認（CIと同じ）
 ```
 
+手元のDockerのイメージはPHP 8.5です。
+PHP 8.6は、カバレッジを取るpcovとPHP-CS-Fixerがまだ対応していないので、CIでPHPStanとPHPUnitだけを回しています（→ [テスト・CI・リリース](./ci.md)）。
+
 守ってほしいこと：
 
 - PHP 8.3で動く書きかたにする（8.4以降でしか使えない機能は使わない）
@@ -159,9 +162,9 @@ npm run typecheck
 npm test                 # Workersのランタイム（workerd）の中で。カバレッジ100%を要求
 ```
 
-テストは`@cloudflare/vitest-plugin`が持つwranglerとworkerdで動きます。
-`npm run dev`と`npm run deploy`も同じランタイムで動くよう、`wrangler`はその版に固定しています。
-上げるときは、`@cloudflare/vitest-plugin`が使う版に合わせてください（CIで確かめます）。
+テストは`@cloudflare/vitest-plugin`が持つminiflareとworkerdで動きます（1.9.0から、プラグインはwranglerを持ちません）。
+`npm run dev`と`npm run deploy`も同じランタイムで動くよう、`wrangler`は同じminiflareとworkerdを使う版に固定しています。
+上げるときは、`@cloudflare/vitest-plugin`と同じworkerdを使う版に合わせてください（CIで確かめます）。
 
 ## コミットとPull Request
 

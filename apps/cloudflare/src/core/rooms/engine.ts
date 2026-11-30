@@ -15,6 +15,7 @@ import {
   CLOSE_CODE,
   DICE_BOT_SENDER,
   MAX_MEMBERS,
+  MAX_ROLL_ALIKE,
   MAX_ROLLS_PER_WINDOW,
   MAX_VERSION_STEP,
   PEER_CURSOR_ALIAS,
@@ -41,7 +42,8 @@ import {
   playerMayWriteRecord,
   takesRecordIdentifier,
 } from './asset-records.js';
-import { rollLine } from '../dice/roll.js';
+import { SharedFaces, rollLine } from '../dice/roll.js';
+import type { Rolled } from '../dice/roll.js';
 import { BanList, barredBy } from '../moderation/bans.js';
 import { decodeFrame, encodeFrame } from './codec.js';
 import { UPLOADER_ROLES, seatedAs } from './host.js';
@@ -110,6 +112,23 @@ type DeckRow = Pick<StoredEntry, 'alias' | 'parent' | 'view'>;
 
 /** Adds one event to the bundle for one receiver. */
 type Push<C> = (conn: C, event: EventContext) => void;
+
+/** Tells whoever asked that the result line asked for under `identifier` was not rolled, and why. */
+const rollRejected = (identifier: string, reason: RollRejectReason): EventContext =>
+  fromAuthority(AuthorityEvent.ROLL_REJECTED, { identifier, reason });
+
+/**
+ * The identifiers of the result lines a roll request that cannot be read asks for, as far as they
+ * can be read: that of its own line, and those of the first MAX_ROLL_ALIKE lines of its alike.
+ */
+const askedIdentifiers = (data: unknown): string[] => {
+  const request = data as { message?: unknown; alike?: unknown } | null;
+  const alike = request?.alike;
+  const others: unknown[] = Array.isArray(alike) ? alike.slice(0, MAX_ROLL_ALIKE) : [];
+  return [request?.message, ...others.map((line) => (line as { message?: unknown } | null)?.message)]
+    .map((message) => (message as { identifier?: unknown } | null | undefined)?.identifier)
+    .filter((identifier): identifier is string => typeof identifier === 'string');
+};
 
 /**
  * Relay and sync for one room. It reads what comes in on the connections of those in the room,
@@ -1293,111 +1312,159 @@ export class RoomEngine<C extends object> {
   }
 
   /**
-   * Rolls the dice, makes the result message and sends it out. Rolls go in the order they were asked
-   * for, and wait for loading only when a system is used for the first time. Does nothing when it is
-   * not a command. A guest can roll only in a tab where it may speak.
-   * The result goes out to those who may see it, in the form they may see (to a whisper's
+   * Rolls the dice, makes the result messages and sends them out: the request's own line, then each
+   * of its alike in turn, with the dice of the lines before it. Rolls go in the order they were
+   * asked for, and wait for loading only when a system is used for the first time. A line that is
+   * not a command is left out. A guest can roll only in a tab where it may speak.
+   * The request is checked whole: when one of its lines does not pass, none is rolled, and each of
+   * them is told why.
+   * The results go out to those who may see them, in the form they may see (to a whisper's
    * addressees, and in the masked form for a secret).
    */
   private requestRoll(data: unknown, seat: Seat, sender: C): void {
     const parsed = safeParse(rollRequestSchema, data);
-    const reject = (identifier: unknown, reason: RollRejectReason) => {
-      if (typeof identifier !== 'string') return;
-      this.post(sender, {
-        type: 'data',
-        from: AUTHORITY_PEER_ID,
-        events: [fromAuthority(AuthorityEvent.ROLL_REJECTED, { identifier, reason })],
-      });
+    const tell = (events: EventContext[]) => {
+      if (events.length > 0) this.post(sender, { type: 'data', from: AUTHORITY_PEER_ID, events });
     };
-    if (!parsed.success) {
-      const message = (data as { message?: { identifier?: unknown } } | null)?.message;
-      return reject(message?.identifier, 'invalid');
-    }
+    const reject = (identifiers: readonly string[], reason: RollRejectReason) =>
+      tell([...new Set(identifiers)].map((identifier) => rollRejected(identifier, reason)));
+    if (!parsed.success) return reject(askedIdentifiers(data), 'invalid');
     const request = parsed.output;
-    const { message } = request;
+    const lines = [request, ...(request.alike ?? [])];
+    const identifiers = lines.map(({ message }) => message.identifier);
+    const taken = (identifier: string) => this.store.entryOf(identifier) !== null || this.store.isDeleted(identifier);
     // When the same one is asked for again (after reconnecting and so on), it has been rolled
-    // already, so nothing is sent back.
-    if (this.store.entryOf(message.identifier) || this.store.isDeleted(message.identifier)) return;
+    // already, so nothing is sent back. A line of it that was left out (not a command) is rolled
+    // again, to be told again.
+    if (identifiers.every(taken)) return;
     if (
-      message.aliasName !== CHAT_MESSAGE_ALIAS ||
-      takesRecordIdentifier(message.identifier, message.aliasName) ||
-      !fitsIndex(message) ||
-      message.majorVersion > MAX_VERSION_STEP ||
-      this.store.size >= MAX_OBJECTS ||
-      !this.isListedTab(String(message.syncData.parentIdentifier ?? ''))
+      new Set(identifiers).size < identifiers.length ||
+      this.store.size + lines.length > MAX_OBJECTS ||
+      !lines.every(({ message }) => this.mayRollInto(message))
     ) {
-      return reject(message.identifier, 'invalid');
+      return reject(identifiers, 'invalid');
     }
-    if (seat.role === 'guest' && !this.guestMayWrite(message, seat)) {
-      return reject(message.identifier, 'not-allowed');
+    if (seat.role === 'guest' && !lines.every(({ message }) => this.guestMayWrite(message, seat))) {
+      return reject(identifiers, 'not-allowed');
     }
     // Rolling is heavy, so how many may be asked for is limited. Those past the limit are not rolled.
-    if (!this.withinRolls(sender)) return reject(message.identifier, 'rate-limited');
-    if (this.pendingRolls >= MAX_PENDING_ROLLS) return reject(message.identifier, 'busy');
+    // A request counts once toward what one connection asks for, as Axe paces its requests, and
+    // each of its lines counts toward what waits in the room.
+    if (!this.withinRolls(sender)) return reject(identifiers, 'rate-limited');
+    if (this.pendingRolls + lines.length > MAX_PENDING_ROLLS) return reject(identifiers, 'busy');
 
-    this.pendingRolls += 1;
+    this.pendingRolls += lines.length;
+    const placed: ObjectContext[] = [];
     this.rollQueue = this.rollQueue
       .then(async () => {
-        // Each roll gives other messages their turn first.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        const faces = new SharedFaces();
+        const rolls: (Rolled | null)[] = [];
         const started = Date.now();
-        const rolled = await rollLine(request.gameSystem, request.command);
-        // When the room was deleted during the roll, there is nowhere to put the result.
+        for (const line of lines) {
+          // Each roll gives other messages their turn first.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          rolls.push(await rollLine(request.gameSystem, line.command, faces));
+        }
+        // When the room was deleted during the roll, there is nowhere to put the results.
         if (!this.host.room()) return;
         this.host.record('roll', request.gameSystem, Date.now() - started);
-        // When something with the same identifier was stored during the roll, nothing is made.
-        const taken = this.store.entryOf(message.identifier) || this.store.isDeleted(message.identifier);
-        if (taken) return;
-        if (!rolled) return reject(message.identifier, 'not-a-command');
-        // When the tab was deleted or moved during the roll, there is nowhere to put the result.
-        if (!this.isListedTab(String(message.syncData.parentIdentifier))) return reject(message.identifier, 'invalid');
-        // The text goes in syncData.value, and the rest in attributes, since they are SyncVars of
-        // ChatMessage. Of the place in the order only the fraction within the tab asked for is taken,
-        // and the trimmings and marks the one who asked added are removed.
-        const result = withAttributes(
-          {
-            ...message,
-            syncData: {
-              ...message.syncData,
-              value: `${rolled.text}${request.suffix ?? ''}`,
-              majorIndex: 0,
-              minorIndex: indexFraction(message.syncData.minorIndex),
-              attributes: neutralRollAttributes(attributesOf(message)),
-            },
-          },
-          {
-            dicebot: rolled.dicebot,
-            tag: rolled.secret ? 'system secret' : 'system',
-            name: rolled.secret ? `<Secret-BCDice：${request.speaker}>` : `<BCDice：${request.speaker}>`,
-            from: DICE_BOT_SENDER,
-            originFrom: seat.userId,
-            // The time of the one who asked may not be pushed far into the past to bury the line deep
-            // in the order.
-            timestamp: notLongAgo(attributesOf(message).timestamp),
-            [SERVER_ROLL_FIELD]: true,
+        const refused: EventContext[] = [];
+        try {
+          for (const [index, { message, suffix }] of lines.entries()) {
+            const rolled = rolls[index];
+            // When something with the same identifier was stored during the roll, nothing is made.
+            if (taken(message.identifier)) continue;
+            if (!rolled) {
+              refused.push(rollRejected(message.identifier, 'not-a-command'));
+            } else if (!this.isListedTab(String(message.syncData.parentIdentifier))) {
+              // When the tab was deleted or moved during the roll, there is nowhere to put the result.
+              refused.push(rollRejected(message.identifier, 'invalid'));
+            } else {
+              const result = this.rolledLine(message, rolled, `${rolled.text}${suffix ?? ''}`, request.speaker, seat);
+              this.store.put(result, null);
+              placed.push(result);
+            }
           }
-        );
-        this.store.put(result, null);
-        this.scheduleFlush();
-        for (const { conn, seat: other } of this.seats()) {
-          const view = viewFor(result, this.kindOf(result.identifier, other));
-          if (view) {
-            this.post(conn, {
-              type: 'data',
-              from: AUTHORITY_PEER_ID,
-              events: [fromAuthority(SyncEvent.UPDATE, view)],
-            });
-          }
+        } finally {
+          this.handOutRolled(placed);
         }
+        tell(refused);
       })
       .catch((err: unknown) => {
         console.error('Roll failed:', err);
-        reject(message.identifier, 'failed');
+        const made = new Set(placed.map(({ identifier }) => identifier));
+        reject(
+          identifiers.filter((identifier) => !made.has(identifier)),
+          'failed'
+        );
       })
       .finally(() => {
-        this.pendingRolls -= 1;
+        this.pendingRolls -= lines.length;
       });
     this.host.defer(this.rollQueue);
+  }
+
+  /**
+   * Whether a result line asked for may be rolled into the room: a chat line, of an identifier no
+   * record takes, in the place in the order and of a version Axe gives a new line, in a tab right
+   * under the tab list.
+   */
+  private mayRollInto(message: ObjectContext): boolean {
+    return (
+      message.aliasName === CHAT_MESSAGE_ALIAS &&
+      !takesRecordIdentifier(message.identifier, message.aliasName) &&
+      fitsIndex(message) &&
+      message.majorVersion <= MAX_VERSION_STEP &&
+      this.isListedTab(String(message.syncData.parentIdentifier ?? ''))
+    );
+  }
+
+  /**
+   * The result line asked for, filled in with what was rolled. The text goes in syncData.value, and
+   * the rest in attributes, since they are SyncVars of ChatMessage. Of the place in the order only
+   * the fraction within the tab asked for is taken, and the trimmings and marks the one who asked
+   * added are removed.
+   */
+  private rolledLine(message: ObjectContext, rolled: Rolled, text: string, speaker: string, seat: Seat): ObjectContext {
+    return withAttributes(
+      {
+        ...message,
+        syncData: {
+          ...message.syncData,
+          value: text,
+          majorIndex: 0,
+          minorIndex: indexFraction(message.syncData.minorIndex),
+          attributes: neutralRollAttributes(attributesOf(message)),
+        },
+      },
+      {
+        dicebot: rolled.dicebot,
+        tag: rolled.secret ? 'system secret' : 'system',
+        name: rolled.secret ? `<Secret-BCDice：${speaker}>` : `<BCDice：${speaker}>`,
+        from: DICE_BOT_SENDER,
+        originFrom: seat.userId,
+        // The time of the one who asked may not be pushed far into the past to bury the line deep
+        // in the order.
+        timestamp: notLongAgo(attributesOf(message).timestamp),
+        [SERVER_ROLL_FIELD]: true,
+      }
+    );
+  }
+
+  /**
+   * Sends rolled lines out to everyone in the room, each in the form they may see, in one batch per
+   * seat and in the order they were rolled.
+   */
+  private handOutRolled(results: readonly ObjectContext[]): void {
+    if (results.length === 0) return;
+    this.scheduleFlush();
+    for (const { conn, seat } of this.seats()) {
+      const events = results.flatMap((result) => {
+        const view = viewFor(result, this.kindOf(result.identifier, seat));
+        return view ? [fromAuthority(SyncEvent.UPDATE, view)] : [];
+      });
+      if (events.length > 0) this.post(conn, { type: 'data', from: AUTHORITY_PEER_ID, events });
+    }
   }
 
   /**

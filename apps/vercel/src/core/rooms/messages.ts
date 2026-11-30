@@ -23,6 +23,7 @@ import {
 import {
   MAX_OBJECT_VERSION,
   MAX_PASSWORD_LENGTH,
+  MAX_ROLL_ALIKE,
   MAX_ROLL_COMMAND_LENGTH,
   MAX_ROLL_TARGET_NAME_LENGTH,
   PEER_ROLES,
@@ -104,10 +105,16 @@ const textSchema = pipe(string(), maxLength(MAX_ROLL_COMMAND_LENGTH));
  */
 const TARGET_SUFFIX = new RegExp(`^ \\[[^\\r\\n\\[\\]→]{1,${MAX_ROLL_TARGET_NAME_LENGTH}}\\]$`);
 
-export const rollRequestSchema = object({
+/** What each line of a roll request holds: the result line, the command, and the target. */
+const rollLineEntries = {
   message: objectContextSchema,
   command: textSchema,
+  suffix: nullish(pipe(string(), regex(TARGET_SUFFIX))),
+};
+
+export const rollRequestSchema = object({
+  ...rollLineEntries,
   gameSystem: pipe(string(), maxLength(128)),
   speaker: textSchema,
-  suffix: nullish(pipe(string(), regex(TARGET_SUFFIX))),
+  alike: nullish(pipe(array(object(rollLineEntries)), maxLength(MAX_ROLL_ALIKE))),
 });
