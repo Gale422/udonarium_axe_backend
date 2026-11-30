@@ -1,3 +1,16 @@
+# [1.7.0](https://github.com/Xelltis/udonarium_axe_backend/compare/v1.6.1...v1.7.0) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** bump @hono/node-server from 2.1.7 to 2.1.11 in /apps/vercel ([35719bc](https://github.com/Xelltis/udonarium_axe_backend/commit/35719bc58cbff36465dc319bc495c2b733ddfbf1))
+* **deps:** bump hono from 4.13.18 to 4.13.23 ([d22dc19](https://github.com/Xelltis/udonarium_axe_backend/commit/d22dc19bfc1768c7c33cbeef4c2c3c8c0caaf118))
+
+
+### Features
+
+* **rooms:** roll a line aimed at several targets with the same dice ([57d3264](https://github.com/Xelltis/udonarium_axe_backend/commit/57d3264603c0fe7472fba8998542ed3b13814292))
+
 ## [1.6.1](https://github.com/Xelltis/udonarium_axe_backend/compare/v1.6.0...v1.6.1) (2026-11-12)
 
 
