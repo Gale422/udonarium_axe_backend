@@ -10,14 +10,11 @@ hero:
     alt: 参加者のブラウザが、サーバーとつながっている絵
   actions:
     - theme: brand
-      text: はじめに
-      link: /guide/
-    - theme: alt
-      text: どれを置くか
+      text: どれを置くか決める
       link: /guide/choose
     - theme: alt
-      text: 設置の準備
-      link: /guide/prepare
+      text: はじめに
+      link: /guide/
 
 features:
   - icon:
@@ -46,5 +43,5 @@ features:
 Axeを配信するには、参加者どうしをつなぐサーバーが要ります。
 このドキュメントでは、そのサーバーの置きかたと、置いたあとの運営のしかたを説明します。
 
-- 初めて置くときは、[はじめに](/guide/)から順に読んでください。
+- 初めて置くときは、[どれを置くか](/guide/choose)で置くものを決め、その手順のページを上から順に進めてください。
 - Axe本体の置きかたは、[Axeの利用ガイド](https://xelltis.github.io/udonarium_axe/)にあります。

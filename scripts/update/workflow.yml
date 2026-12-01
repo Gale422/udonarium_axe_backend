@@ -1,0 +1,54 @@
+# Brings a server put up with a Deploy button to a new release of udonarium_axe_backend. It runs in
+# the repository the button made, as .github/workflows/update.yml: the buttons copy apps/cloudflare
+# or apps/vercel alone, so the person who put the server up adds this file once (see
+# https://xelltis.github.io/udonarium_axe_backend/operate/update). An update never rewrites it: it
+# fetches the release's tag and runs that release's own scripts/update/update.sh.
+name: サーバーを新しい版にする
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 上げる版（例 1.2.3）。空なら最新の版
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UPSTREAM: ${{ vars.AXE_BACKEND_UPSTREAM || 'Xelltis/udonarium_axe_backend' }}
+      WANT: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: 新しい版を取り込む
+        run: |
+          if [ "$GITHUB_REPOSITORY" = "$UPSTREAM" ]; then echo '::error::元のリポジトリでは動かしません'; exit 1; fi
+          tag=$(printf '%s' "$WANT" | tr -d '[:space:]')
+          if [ -z "$tag" ]; then tag=$(gh release view --repo "$UPSTREAM" --json tagName --jq .tagName); fi
+          tag="v${tag#v}"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::版の形が違います: $tag"; exit 1; fi
+          if ! git fetch --no-tags --depth 1 "https://github.com/$UPSTREAM.git" "refs/tags/$tag:refs/tags/$tag"; then
+            echo "::error::$tag という版は見つかりません。版の番号を確かめてください"
+            exit 1
+          fi
+          if ! git show "$tag:scripts/update/update.sh" > "$RUNNER_TEMP/update.sh"; then
+            echo "::error::$tag には更新のしくみが入っていないので、このワークフローでは取り込めません。それより新しい版を入れてください"
+            exit 1
+          fi
+          TAG="$tag" bash "$RUNNER_TEMP/update.sh"

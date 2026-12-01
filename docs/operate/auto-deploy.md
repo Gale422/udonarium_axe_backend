@@ -53,7 +53,7 @@ Environmentごとに、次のSecretを入れます。
 
 ログインの3つは、そろえて入れるか、どれも入れないかのどちらかにします。一部だけだと、デプロイのジョブが止まります。
 SkyWayの2つも同じです。ログインの3つだけを入れたEnvironmentは部屋のサーバーに、SkyWayの2つだけを入れたEnvironmentはSkyWay版のトークン発行サーバー（→ [Cloudflareに置く（SkyWay版）](/skyway/cloudflare)）になり、両方を入れると両方を受け持ちます。
-Discordのアプリの作りかたは[Discordのアプリを作る](/server/discord)にあります。
+Discordのアプリの作りかたは、[Discordのアプリを作る](/server/discord)から開く手順にあります。
 
 運営する人の設定（`ADMIN_`で始まる4つと`ROOM_STORAGE_LIMIT_MB`）は、どれも入れなくてもかまいません（→ [管理画面とBAN](/operate/admin)、[設定項目](/server/configuration)）。
 入れたものは、デプロイの前に形を確かめ、合わなければジョブを止めます。
@@ -137,9 +137,9 @@ npx vercel link
 部屋のサーバーの値は、GitHubではなく、Vercelのプロジェクトに置きます。
 入れかたは[Vercelに置く（サーバー版）](/server/vercel)と同じです。
 
-- 環境変数の`ACCESS_CONTROL_ALLOW_ORIGIN`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`（→ [手順3](/server/vercel#_3-環境変数を入れる)）。プロジェクトの**Settings**の**Environment Variables**で入れます。
-- Redis（→ [手順5](/server/vercel#_5-redisをつなぐ)）と、Blobのストア（→ [手順6](/server/vercel#_6-blobのストアをつなぐ)）
-- 掃除の鍵の`CRON_SECRET`（任意。→ [掃除の鍵を入れる](/server/vercel#掃除の鍵を入れる-任意)）
+- 環境変数の`ACCESS_CONTROL_ALLOW_ORIGIN`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`（→ [手順7](/server/vercel#_7-環境変数を入れる)）。プロジェクトの**Settings**の**Environment Variables**で入れます。
+- Redis（→ [手順9](/server/vercel#_9-redisをつなぐ)）と、Blobのストア（→ [手順10](/server/vercel#_10-blobのストアをつなぐ)）
+- 掃除の鍵の`CRON_SECRET`（任意。→ [掃除の鍵を入れる](/server/configuration#掃除の鍵を入れる-任意)）
 
 ビルドのときに、Actionsがこの値をプロジェクトから読みます。
 
@@ -171,7 +171,34 @@ gh variable set VERCEL_DEPLOY_ENVIRONMENTS --repo $R --body '["vercel-production
 ```
 
 初めてのデプロイは、[値を変えたとき](#値を変えたとき)と同じく、`Deploy`のワークフローを手で起動します。
-終わったら、プロジェクトの本番のURLを控えて、Discordに戻り先を登録します（→ [手順8](/server/vercel#_8-urlを控えて、discordに戻り先を登録する)）。
+終わったら、プロジェクトの本番のURLを控えて、Discordに戻り先を登録します（→ [手順12](/server/vercel#_12-urlを控えて、discordに戻り先を登録する)）。
+
+## 手元からwranglerでデプロイする（Cloudflare版）
+
+Deployボタンも、GitHub Actionsも使わずに、手元からデプロイすることもできます。
+Node.jsとGitが入っていて、ターミナルが使える人向けです。
+
+```sh
+git clone https://github.com/Xelltis/udonarium_axe_backend.git
+cd udonarium_axe_backend/apps/cloudflare
+npm ci
+npx wrangler login
+npx wrangler deploy --name my-udonarium-axe \
+  --var ACCESS_CONTROL_ALLOW_ORIGIN:https://axe.example.com
+```
+
+- `--name`でWorkerの名前を決めます。R2のバケットは「<この名前>-assets」で、最初のデプロイのときに作られます。部屋のサーバーのDurable Objectsも、このときに作られます。
+- `--var`で、`wrangler.jsonc`に書いてある手元用の値（`http://localhost:4200`）を差し替えます。
+- 2回目からは同じコマンドで更新でき、バケットはそのまま使い続けます。
+
+ログインを使うときは、最初のデプロイのあとに、3つをシークレットとして入れます。
+シークレットは、デプロイし直しても残ります。
+
+```sh
+npx wrangler secret put DISCORD_CLIENT_ID --name my-udonarium-axe
+npx wrangler secret put DISCORD_CLIENT_SECRET --name my-udonarium-axe
+openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET --name my-udonarium-axe
+```
 
 ## 値を変えたとき
 

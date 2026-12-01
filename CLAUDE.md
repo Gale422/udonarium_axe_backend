@@ -58,6 +58,7 @@ SkyWay版の配信で使うトークン発行と、SkyWayを使わずに遊ぶ�
 | 両アプリ          | `npm run format` / `npm run format:check`                      | Prettierで整形／整形の確認                      |
 | `apps/php`        | `bin/phpunit` / `bin/phpstan analyse` / `bin/php-cs-fixer fix` | テスト・静的解析・整形（Docker）                |
 | ルート            | `node scripts/sync-shared.mjs`                                 | 共有コードを`apps/vercel`へ写す                 |
+| ルート            | `npm run test:update`                                          | Deployボタンで置いた人の更新のテスト            |
 | ルート            | `npm run docs:dev` / `npm run docs:build`                      | 文書（VitePress）                               |
 | ルート            | `npm run docs:check`                                           | 文書の見出しへのリンクが切れていないか          |
 
@@ -91,7 +92,7 @@ README・`docs/`・`development/`のまとまった日本語は`yomiyasu`スキ�
 - 対象は新規執筆と書き直し。1〜2行の追記や表のセル修正はそのまま書いてよい
 - 公開サイト（`docs/`）を読むのは、サーバーを置く人だけ。置く人がしたいこと（`guide`・`skyway`・`server`・`operate`・`reference`）でページを分け、手順と置くのに要る決まりだけを書く。版ごとの変更点は`release-notes`に、リリースのたびに足す。参加者のことは、置く人が知っておくこととして書く
 - 開発に参加する人に向けた文書（開発の決まり、CI、設計、プロトコル、中の動き）は、サイトに載せずに`development/`へ書く
-- 1つの事実は1ページにだけ書き、ほかからはリンクする。Cloudflare版とVercel版に共通することは「部屋のサーバー」と書き、違うところだけ版の名前を出す
+- 1つの事実は1ページにだけ書き、ほかからはリンクする（置く手順のページは別で、その置きかたに要ることを、重複してでもすべて番号付きの手順として1ページに書く。手順でないものは書かない）。Cloudflare版とVercel版に共通することは「部屋のサーバー」と書き、違うところだけ版の名前を出す
 - 見出しを変えたら、そこへのリンクを直して`npm run docs:check`で確かめる（ビルドは見出しへのリンクを確かめない）
 - 和文と英数字の間に半角空白を入れない。空けてある既存の文書は書き直すときにそろえる
 - Markdownには**Prettierをかけない**（表は手でそろえる）。各アプリの`.prettierignore`も`*.md`を外している

@@ -3,7 +3,6 @@ import DefaultTheme from 'vitepress/theme';
 
 import DeployMap from './components/DeployMap.vue';
 import FtpPanes from './components/FtpPanes.vue';
-import Journey from './components/Journey.vue';
 import LoginFlow from './components/LoginFlow.vue';
 import ModeCompare from './components/ModeCompare.vue';
 import MutualLink from './components/MutualLink.vue';
@@ -19,7 +18,6 @@ export default {
     // themes and lay themselves out again on a narrow screen.
     app.component('DeployMap', DeployMap);
     app.component('FtpPanes', FtpPanes);
-    app.component('Journey', Journey);
     app.component('LoginFlow', LoginFlow);
     app.component('ModeCompare', ModeCompare);
     app.component('MutualLink', MutualLink);

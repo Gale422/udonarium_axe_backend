@@ -1,41 +1,87 @@
 # Cloudflareに置く（サーバー版）
 
 サーバー版のAxeで遊ぶための部屋のサーバーを、自分のCloudflareのアカウントに置く手順です。
-部屋ごとのDurable Objectが卓の状態を持ち、画像と音声はR2に置きます。
 Deploy to Cloudflareのボタンを使うので、ブラウザの操作だけで進められます。
 かかる時間は、アカウント作りを含めて1時間ほどです。
 
-<Journey mode="server" here="cloudflare" />
-
-同じWorkerは、SkyWayの2つの値を入れると、SkyWay版のトークン発行サーバーも受け持ちます（→ [Cloudflareに置く（SkyWay版）](/skyway/cloudflare)）。
+準備からAxeにつなぐところまでを、このページに順に書いています。
+ほかのページを先に読まなくても、上から進めれば置き終わります。
 
 ::: info 画面の言葉
 Cloudflareの画面は、日本語でも表示できます（右上のプロフィールから**Settings**の**Language**で選びます）。
 このページでは、ボタンやメニューの名前を英語の表示で書きます。
 日本語の表示にしているときは、対応する日本語の名前（**Settings**なら「設定」）を探してください。
+GitHubとDiscordのアプリを作る画面（Discord Developer Portal）は、英語で表示されます。
 :::
 
 ## 0. 用意するもの
 
-- GitHubのアカウント（→ [設置の準備](/guide/prepare#githubのアカウントを作る)）
-- Discordのアカウント（ログインに使うアプリを作るため）
+- 配信しているAxe（開いたときのURLが分かれば足ります）
+- メールアドレス（GitHubとCloudflareのアカウントを作るため）
+- Discordのアカウント（ログインに使うアプリを作るため。ふだん使っているもので構いません）
 - クレジットカードかPayPal（R2を使い始めるときに登録が要ります。無料枠の中なら請求はありません）
-- AxeのOrigin（→ [設置の準備](/guide/prepare#axeのoriginを確かめる)）
+
+Axeをまだ置いていないときは、先に[Axeの利用ガイド](https://xelltis.github.io/udonarium_axe/guide/quickstart)で置き場所を決めてください。
 
 途中で、次の値を入れたり控えたりします。
-パソコンの中にメモのファイルを1つ作り、そこに貼り付けながら進めると迷いません（→ [秘密の値の扱い](/guide/prepare#秘密の値の扱い)）。
+パソコンの中にメモのファイルを1つ作り、そこに貼り付けながら進めると迷いません。
 
-| 値                     | 手に入れるところ                                   | 使う手順      |
-| ---------------------- | -------------------------------------------------- | ------------- |
-| AxeのOrigin            | [設置の準備](/guide/prepare#axeのoriginを確かめる) | 手順6、8      |
-| DiscordのClient ID     | 手順3                                              | 手順6         |
-| DiscordのClient Secret | 手順3                                              | 手順6         |
-| `SESSION_SECRET`       | 手順4                                              | 手順6         |
-| 部屋のサーバーのURL    | 手順7                                              | 手順9、10、11 |
+| 値                     | 手に入れるところ | 使う手順       |
+| ---------------------- | ---------------- | -------------- |
+| AxeのOrigin            | 手順1            | 手順8、10      |
+| DiscordのClient ID     | 手順5            | 手順8          |
+| DiscordのClient Secret | 手順5            | 手順8          |
+| `SESSION_SECRET`       | 手順6            | 手順8          |
+| 部屋のサーバーのURL    | 手順9            | 手順11、12、13 |
 
-## 1. Cloudflareのアカウントを作る
+::: warning 秘密の値は人に見せない
+DiscordのClient Secretと`SESSION_SECRET`は、秘密の値です。
+これらを知られると、あなたのアプリやサーバーになりすまして、トークンを作られるおそれがあります。
+チャットやSNS、Issue、スクリーンショットには載せないでください。
+控えておくときは、パスワード管理アプリか、自分のパソコンの中のファイルにします。
+漏れたかもしれないときは、それぞれの画面で作り直し、サーバーの設定を入れ替えます。
+:::
 
-すでにCloudflareのアカウントがあれば、ログインして手順2に進みます。
+## 1. AxeのOriginを確かめる
+
+部屋のサーバーの`ACCESS_CONTROL_ALLOW_ORIGIN`という設定には、Axeを配信しているページの**Origin**を書きます。
+サーバーは、ここに書いたOriginのページから来たリクエストだけを受けます。
+ほかのサイトに置かれたAxeから、あなたのサーバーが使われないようにするためです。
+
+Originは、Axeを開いたときにブラウザのアドレスバーに出るURLのうち、`https://`からホスト名（とポート）までの部分です。
+パスと、末尾の`/`は含めません。
+
+<OriginAnatomy />
+
+| Axeを開いたときのURL                        | Origin（書く値）             |
+| ------------------------------------------- | ---------------------------- |
+| `https://axe.example.com/`                  | `https://axe.example.com`    |
+| `https://example.com/udonarium/`            | `https://example.com`        |
+| `https://yourname.github.io/udonarium_axe/` | `https://yourname.github.io` |
+
+Axeを2つ以上の場所で配信しているときは、カンマで区切って並べます（例：`https://axe.example.com,https://www.axe.example.com`）。
+`https://`と`http://`、`www`の有無、ポートの番号が違うと、別のOriginとして扱われます。
+
+自分のAxeのOriginをメモに控えます。
+このあとの手順では、`https://axe.example.com`として書きます。
+Originは、あとから設定を変えて書き直せます。
+
+## 2. GitHubのアカウントを作る
+
+Deployボタンを押すと、このリポジトリの中身があなたのGitHubに複製され、そこからデプロイされます。
+そのため、GitHubのアカウントが要ります。
+すでにアカウントがあれば、ログインして手順3に進みます。
+
+1. [GitHub](https://github.com/)を開き、右上の**Sign up**を押します。
+2. メールアドレス、パスワード、ユーザー名、住んでいる国を入れ、画面の案内に従って進めます。
+3. 人間かどうかを確かめるパズルが出たら、案内に従って答えます。広告を止める拡張機能を入れていると、パズルが出ないことがあります。そのときは、拡張機能を一時的に止めます。
+4. メールに届いた確認のコード（8けたの数字）を入れると、アカウントができます。
+
+ユーザー名は、複製したリポジトリのURL（`https://github.com/<ユーザー名>/...`）に出ます。
+
+## 3. Cloudflareのアカウントを作る
+
+すでにCloudflareのアカウントがあれば、ログインして手順4に進みます。
 
 1. [Cloudflareの登録ページ](https://dash.cloudflare.com/sign-up)を開きます。
 2. メールアドレスとパスワードを入れて登録します。GitHubやGoogleのアカウントで登録することもできます。
@@ -44,7 +90,7 @@ Cloudflareの画面は、日本語でも表示できます（右上のプロフ�
 無料のプラン（Free）のままで動きます。
 部屋のサーバーが使うDurable Objectsも、無料のプランで使えます。
 
-## 2. R2とAnalytics Engineを使い始める（アカウントに一度だけ）
+## 4. R2とAnalytics Engineを使い始める（アカウントに一度だけ）
 
 ### R2
 
@@ -76,25 +122,82 @@ Analytics Engineは、部屋で起きたこと（入った・出た・削除し�
 
 ::: warning 使い始めていないとデプロイが失敗します
 エラーに「You need to enable Analytics Engine」（`code: 10089`）と出たら、この手順を済ませてからやり直してください。
-初めてのデプロイがここで止まったときは、その前にR2のバケット（「<Workerの名前>-assets」）だけが作られています。
+初めてのデプロイがここで止まったときは、その前にR2のバケット（手順8で名前を付けたもの）だけが作られています。
 Workerがまだ無いので、やり直すと同じ名前のバケットを作ろうとして止まります。
 中身が空なのを確かめて、そのバケットを消してからやり直してください。
 :::
 
-## 3. Discordのアプリを作る
+## 5. Discordのアプリを作る
 
 部屋に入るときのログインに、Discordを使います。
-[Discordのアプリを作る](/server/discord)の手順で、アプリを作り、**Client ID**と**Client Secret**を控えます。
+そのために、Discordのアプリを1つ作ります。
+アプリといっても、プログラムを書くわけではありません。
+Discordに「このサーバーからログインを頼む」と登録し、ログインに使う**Client ID**と**Client Secret**を受け取るだけです。
+ボット（Bot）は作りません。
 
-Discordのアプリに登録する戻り先のURL（Redirects）は、WorkerのURLが決まってから足します（手順9）。
+### アプリを作る
+
+1. [Discord Developer Portal](https://discord.com/developers/applications)を開き、Discordのアカウントでログインします。
+2. 右上の**New Application**を押します。
+3. 「Create a new app」の画面で、**Name**に名前を入れます。この名前は、ログインのときにDiscordが出す確認の画面で、ログインする人に見えます。卓や配信の名前にすると分かりやすくなります（例：`Udonarium Axe`）。
+4. **Team**の欄は、Discordのチームに入っている人にだけ出ます。出たときは、**Personal**のままにします。
+5. 「By clicking Create, you agree to the Discord Developer Terms of Service and Developer Policy.」のチェックを入れます。開発者向けの規約に同意するという意味です。
+6. 名前とチェックがそろうと、**Create**が押せるようになります。押します。
+7. 人間かどうかを確かめる画面が出たら、案内に従って答えます。
+
+アプリの画面（**General Information**）が開きます。
+アイコンや説明は、入れなくても動きます。
+
+### Client IDとClient Secretを控える
+
+1. 左のメニューの**OAuth2**を開きます。
+2. **Client information**の欄の、**Client ID**の下の**Copy**を押し、メモに貼り付けて控えます。
+3. **Client Secret**は、「Hidden for security」と伏せてあります。その下の**Reset Secret**を押します。
+4. 「Regenerate Secret Key?」と、本当に作り直すかを尋ねられます。作ったばかりのアプリなので、作り直しても困ることはありません。**Yes, do it!** を押します。2段階認証を設定しているアカウントでは、6けたの確認のコードを求められることがあります。
+5. 「A new token was generated! Be sure to copy it as it will not be shown to you again.」と出て、新しいClient Secretが見えるようになります。**Copy**を押して控えます。
+
+::: warning Client Secretは一度しか出ません
+画面を離れると、Client Secretはもう見られません。
+控え忘れたときは、もう一度**Reset Secret**を押して作り直します。
+作り直すと前のものは使えなくなるので、サーバーに入れた値も入れ替えます。
+:::
+
+Discordのアプリに登録する戻り先のURL（Redirects）は、WorkerのURLが決まってから足します（手順11）。
 ここでは、Client IDとClient Secretを控えるところまで進めます。
+**Bot**の画面や、**OAuth2**の画面の**OAuth2 URL Generator**は使いません。
+**OAuth2**の画面の**Public Client**は、オフのままにします。
 
-## 4. `SESSION_SECRET`を作る
+## 6. `SESSION_SECRET`を作る
 
 ログインのトークンに署名するための乱数を作ります。
-[設置の準備](/guide/prepare#乱数を作る-session-secret)の手順で64文字の乱数を作り、控えておきます。
+自分で考えた文字列ではなく、パソコンに作らせてください。
 
-## 5. Deployボタンを押す
+### Windows
+
+1. スタートボタンを押し、`PowerShell`と打って、出てきた**Windows PowerShell**を開きます。
+2. 次の1行を貼り付けて、Enterキーを押します。
+
+   ```powershell
+   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+   ```
+
+3. 64文字の英数字と記号（`+`、`/`）が1行出ます。それを選んでコピーし、メモに控えます。
+
+### Mac
+
+1. Spotlight（`command`＋スペース）で`ターミナル`と打ち、**ターミナル**を開きます。
+2. 次の1行を貼り付けて、returnキーを押します。
+
+   ```sh
+   openssl rand -base64 48
+   ```
+
+3. 64文字の英数字と記号が1行出ます。それを選んでコピーし、メモに控えます。
+
+出てきた文字列は、毎回違います。
+デプロイするサーバーごとに、新しく作ってください。
+
+## 7. Deployボタンを押す
 
 下のボタンを押します。
 
@@ -111,42 +214,51 @@ Cloudflareにログインしていないときは、先にログインの画面�
 初めてのときは、CloudflareとGitHubをつなぎます。
 
 1. **Configure repository**の欄の**Git account**を開き、**Connect GitHub**を選びます。
-2. GitHubの画面で、**Cloudflare Workers and Pages**というGitHubのアプリを入れるよう求められます。入れる先には、自分の個人のアカウントを選び、**Install**を押します。
-3. Cloudflareのデプロイの画面に戻り、**Git account**に自分のGitHubのアカウントが出ていれば、つながっています。
+2. GitHubの画面で、**Cloudflare Workers and Pages**というGitHubのアプリを入れるよう求められます。入れる先には、自分の個人のアカウントを選びます。
+3. 使わせるリポジトリを尋ねられたら、**All repositories**を選び、**Install & Authorize**（または**Install**）を押します。ボタンが新しいリポジトリを作るので、まだ無いリポジトリは**Only select repositories**では選べません。置いたあとで、GitHubの**Settings**の**Applications**から、作られたリポジトリだけに絞れます。
+4. Cloudflareのデプロイの画面に戻り、**Git account**（Git アカウント）に自分のGitHubのアカウントが出ていれば、つながっています。
 
-## 6. 設定を入れて、デプロイする
+GitHubから戻ったときに、すでにあるリポジトリを選ぶ画面（「Select a repository」）が出ることがあります。
+それはDeployボタンの画面ではないので、進めずに、このページのDeployボタンをもう一度押します。
+正しい画面には、新しく作るプロジェクトの名前の欄と、`ACCESS_CONTROL_ALLOW_ORIGIN`などを入れる欄があります。
 
-デプロイの画面では、上から順に次のものを決めます。
+## 8. 設定を入れて、デプロイする
+
+デプロイの画面（日本語の表示では「アプリケーションをセットアップする」）で、上から順に次のものを決めます。
+欄の名前は、日本語の表示のものを先に、英語の表示のものを括弧の中に書きます。
 欄によっては、その下に、このリポジトリが付けた日本語の説明が出ます。
 
-| 項目                              | 入れるもの                                                                                       |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| **Repository name**               | 複製先のGitHubのリポジトリの名前。そのままで構わない。同じ名前のリポジトリがすでにあると作れない |
-| **Create private Git repository** | 複製先を非公開にするかのチェック。どちらでも動く。迷ったらチェックを入れる                       |
-| **Worker name**                   | 例：`udonarium-axe-backend`。WorkerのURLと、R2のバケットの名前（`<この名前>-assets`）になる      |
-| `ACCESS_CONTROL_ALLOW_ORIGIN`     | AxeのOrigin（例：`https://axe.example.com`）。2つ以上あるときはカンマで区切る。`*`は使えない     |
-| `ROOM_RETENTION_HOURS`            | 最後の1人が抜けてから部屋を消すまでの時間。`24`のままで構わない                                  |
-| `DISCORD_CLIENT_ID`               | 手順3で控えたClient ID                                                                           |
-| `DISCORD_CLIENT_SECRET`           | 手順3で控えたClient Secret                                                                       |
-| `SESSION_SECRET`                  | 手順4で作った乱数                                                                                |
+| 項目                                                                       | 入れるもの                                                                                                                                                |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Git アカウント**（Git account）                                          | 自分のGitHubのアカウント                                                                                                                                  |
+| **プライベート Git リポジトリを作成する**（Create private Git repository） | 複製先を非公開にするかのチェック。どちらでも動く。迷ったらチェックを入れたままにする                                                                      |
+| **プロジェクト名**（Worker name）                                          | 例：`udonarium-axe-backend`。Workerの名前になり、WorkerのURLに入る。複製先のリポジトリも、この名前で作られる                                              |
+| **Select R2 バケット**                                                     | **+ 新規作成**のままにし、その下のバケットの名前の欄を`<プロジェクト名>-assets`に書き換える（例：`udonarium-axe-backend-assets`）                         |
+| `ACCESS_CONTROL_ALLOW_ORIGIN`                                              | 最初から入っている`http://localhost:4200`を消して、手順1のOriginを入れる（例：`https://axe.example.com`）。2つ以上あるときはカンマで区切る。`*`は使えない |
+| `ROOM_RETENTION_HOURS`                                                     | 最後の1人が抜けてから部屋を消すまでの時間。`24`のままで構わない                                                                                           |
+| `DISCORD_CLIENT_ID`                                                        | 手順5で控えたClient ID                                                                                                                                    |
+| `DISCORD_CLIENT_SECRET`                                                    | 手順5で控えたClient Secret                                                                                                                                |
+| `SESSION_SECRET`                                                           | 手順6で作った乱数                                                                                                                                         |
 
-- Workerの名前には、英小文字、数字、`-`だけを使います。
+- プロジェクト名には、英小文字、数字、`-`だけを使います。同じ名前のリポジトリやWorkerがすでにあると作れません。
+- R2のバケットの欄に、すでにあるバケットが並んでいても、選びません。ほかのサーバーのバケットを選ぶと、そのサーバーの画像と音声と混ざります。
+- バケットの名前の欄には、プロジェクト名を変えても、最初の名前（`udonarium-axe-backend`）が入ったままです。2つ目を置くときに名前がぶつからないように、プロジェクト名に`-assets`を付けた名前にします。
 - 値は、コピーして貼り付けます。前後に空白や改行が入らないように気をつけてください。
 - ログインの3つ（`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`）は、入れないと先に進めない欄です。
-- R2のバケットの名前を尋ねる欄が出たときは、そのまま（`<Workerの名前>-assets`）にします。
 - ビルドとデプロイのコマンドの欄は、最初から入っているままにします。
+- **プレビュービルドを有効化**は、最初のままにします。**Cloudflare Accessで保護**には、チェックを入れません。入れると、Workerの前にCloudflareのログインが挟まり、Axeからつながらなくなります。
 
-すべて入れたら、画面のいちばん下の**Create and deploy**を押します。
+すべて入れたら、画面のいちばん下の**デプロイ**（Create and deploy）を押します。
 リポジトリの複製、R2のバケットの作成、部屋のサーバー（Durable Objects）の作成、Workerのデプロイが、まとめて行われます。
 
 画面は、ビルドの様子（**Build details**と**Build log**）に変わります。
 数分かかるので、終わるまで待ちます。
 うまくいくと、**Build log**の最後に、`https://<Workerの名前>.<アカウントのサブドメイン>.workers.dev`の形のURLが出ます。
 
-## 7. WorkerのURLを確かめる
+## 9. WorkerのURLを確かめる
 
 1. [Cloudflareのダッシュボード](https://dash.cloudflare.com/)で、左のメニューの**Workers & Pages**を開きます。メニューがまとめて畳まれているときは、**Compute**の中にあります。
-2. 一覧から、手順6で付けた名前のWorkerを開きます。
+2. 一覧から、手順8で付けた名前のWorkerを開きます。
 3. Workerの画面の**Domains**のタブに、`https://<Workerの名前>.<アカウントのサブドメイン>.workers.dev`の形のURLが出ています。画面の右上の**Visit**を押しても、そのURLが開きます。
 
 このURLが、**部屋のサーバーのURL**です。
@@ -156,16 +268,16 @@ Cloudflareにログインしていないときは、先にログインの画面�
 原因を直したら、そのビルドの **…** から**Retry build**を選ぶと、やり直せます。
 困ったときの見かたは、[サーバー版で困ったとき](/server/troubleshooting#デプロイでつまずく)にあります。
 
-## 8. Originの設定を確かめる
+## 10. Originの設定を確かめる
 
 `ACCESS_CONTROL_ALLOW_ORIGIN`と`ROOM_RETENTION_HOURS`は、複製したリポジトリの`wrangler.jsonc`というファイルからも読まれます。
 複製したリポジトリに変更が入るたびに、Cloudflareは自動でデプロイし直し、そのとき`wrangler.jsonc`の値で設定を上書きします。
 `wrangler.jsonc`の中が手元で試すための値（`http://localhost:4200`）のままだと、次のデプロイでAxeからつながらなくなります。
 最初のうちに、ファイルの値を確かめておきます。
 
-1. GitHubで、手順6で複製したリポジトリを開きます。
+1. GitHubで、手順8で複製したリポジトリを開きます。
 2. `wrangler.jsonc`を開き、`"ACCESS_CONTROL_ALLOW_ORIGIN"`の行を探します。
-3. 値がAxeのOriginになっていれば、手順9に進みます。
+3. 値がAxeのOriginになっていれば、手順11に進みます。
 4. `"http://localhost:4200"`のままなら、ファイルの右上の鉛筆の形のボタン（**Edit this file**）を押し、`"http://localhost:4200"`を`"https://axe.example.com"`のように、AxeのOriginに書き換えます。前後の`"`は消さないでください。
 5. 右上の**Commit changes...** を押し、出てきた画面でもう一度**Commit changes**を押します。
 
@@ -175,18 +287,31 @@ Cloudflareにログインしていないときは、先にログインの画面�
 `DISCORD_CLIENT_ID`など、ログインの3つはシークレットとしてWorkerに置かれているので、`wrangler.jsonc`には書きません。
 デプロイし直しても消えません。
 
-## 9. Discordに戻り先を登録する
+## 11. Discordに戻り先を登録する
 
-Discordのアプリに、ログインのあとの戻り先を登録します（→ [Discordのアプリを作る](/server/discord#_3-戻り先のurlを登録する)）。
-登録するURLは、部屋のサーバーのURLの後ろに`/v1/login/discord/callback`を付けたものです。
+Discordでログインしたあと、Discordは決められたURLにだけ戻ります。
+
+<LoginFlow />
+
+その戻り先として、部屋のサーバーのURLの後ろに`/v1/login/discord/callback`を付けたものを登録します。
 
 ```text
 https://udonarium-axe-backend.yourname.workers.dev/v1/login/discord/callback
 ```
 
-あとでカスタムドメインを付けたときは、そのドメインのURLも足します（手順12）。
+1. [Discord Developer Portal](https://discord.com/developers/applications)で、手順5で作ったアプリを開き、左のメニューの**OAuth2**を開きます。
+2. **Redirects**の欄の**Add Redirect**を押します。すでに1つ登録してあるときは、ボタンの名前が**Add Another**になっています。
+3. 出てきた欄に、上の形のURLを入れます。`udonarium-axe-backend.yourname.workers.dev`のところは、手順9で確かめた自分のURLにします。
+4. 画面の下に「Careful — you have unsaved changes!」という帯が出るので、**Save Changes**を押します。押さないと、登録されません。
+5. 帯が消えれば、登録できています。「You provided an invalid redirect URI.」と出たときは、URLの形が違います。`https://`から始まっているか、前後に空白が入っていないかを確かめます。
 
-## 10. 動いているか確かめる
+URLは上の形のとおりに書き、末尾に`/`を付けません。
+1文字でも違うと、ログインのときにDiscordが`Invalid OAuth2 redirect_uri`を出します。
+戻り先は、1つのアプリに複数登録できます。
+あとでカスタムドメインを付けたときは、そのドメインのURLも足します（手順14）。
+運営する人の管理画面を使うときは、同じドメインで末尾を`/admin/login/callback`にしたURLも足します（→ [管理画面とBAN](/operate/admin#使えるようにする)）。
+
+## 12. 動いているか確かめる
 
 ブラウザで、部屋のサーバーのURLを開きます。
 
@@ -211,21 +336,22 @@ https://udonarium-axe-backend.yourname.workers.dev/v1/login/discord
 | `{"error":"login-unavailable"}` | ログインの3つ（`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`）が入っていません                    |
 | `{"error":"config-invalid"}`    | 設定が足りないか、形が違います。Workerのログを見てください                                                         |
 
-`login-unavailable`や`config-invalid`のときは、[設定を変えるとき](#設定を変えるとき)を見て直します。
+`login-unavailable`や`config-invalid`のときは、[設定項目](/server/configuration#値の置き場所)を見て直します。
 足りない設定の名前は、Workerの画面の**Logs**（または**Observability**）に出ています。
 
-ターミナルが使えるなら、Originを付けて確かめることもできます（→ [設置の準備](/guide/prepare#ターミナルから確かめる-使える人だけ)）。
-`{"providers":["discord"]}`と返れば、ログインと部屋が使えます。
-`{"providers":[]}`なら、ログインの3つが入っていません。
+## 13. Axeにつなぐ
 
-```sh
-curl -H "Origin: https://axe.example.com" https://udonarium-axe-backend.yourname.workers.dev/v1/auth/config
+最後に、Axeの設定のファイルを書き換えて、Axeと部屋のサーバーをつなぎます。
+書き換えるのは、Axeを配信している場所（`index.html`のあるフォルダ）の中の、`assets/config.json`です。
+
+```text
+（Axeの配信先）
+ ├─ index.html
+ └─ assets/
+     └─ config.json   ← これ
 ```
 
-## 11. Axeにつなぐ
-
-Axeを配信している場所の`assets/config.json`を開き、`transport`を`"server"`にして、`backend.url`に部屋のサーバーのURLを書きます。
-書きかたは[設置の準備](/guide/prepare#テキストファイルを書く)にあります。
+このファイルを開き、`transport`を`"server"`にして、`backend.url`に部屋のサーバーのURLを書きます。
 
 ```json
 {
@@ -236,6 +362,14 @@ Axeを配信している場所の`assets/config.json`を開き、`transport`を`
 }
 ```
 
+`config.json`はテキストエディターで書きます。
+WordやGoogleドキュメントのような文書の作成ソフトは、見えない書式を混ぜるので使えません。
+[Visual Studio Code](https://code.visualstudio.com/)のようなプログラム向けのエディターがあれば、それがいちばん確実です。
+パソコンに最初から入っているものでも、次のようにすれば書けます。
+
+- Windowsでは、ファイルを右クリックして**プログラムから開く**→**メモ帳**を選びます。
+- Macでは、**テキストエディット**で開きます。先にメニューの**編集**→**自動置換**で、**スマート引用符**のチェックを外します。入れたままだと、打った`"`が`“`や`”`に置き換わり、Axeが設定を読めなくなります。
+
 書き換えた`config.json`を配信先に置き直して、Axeを開きます。
 
 1. ロビーの上に「Discordでログイン」が出ていれば、Axeが部屋のサーバーにつながっています。
@@ -243,15 +377,10 @@ Axeを配信している場所の`assets/config.json`を開き、`transport`を`
 3. 部屋を作ります。作った人がGMになります。
 4. ほかのブラウザ（または別の人）から同じ部屋に入れれば、完成です。ログインしていない人は、見学として入ります。
 
-画像と音声が部屋のサーバーに置かれるかは、開発者ツールの**ネットワーク**で見られます（→ [設置の準備](/guide/prepare#開発者ツールを開く)）。
-部屋の中で画像を足すと、`/v1/rooms/<部屋の鍵>/assets/<SHA-256>`へのリクエストが、次のように並びます。
-
-1. 画像を足した人（GMかPL）のブラウザ：`HEAD`（`404`）のあと`PUT`（`201`）
-2. ほかの参加者のブラウザ：`GET`（`200`）
-
 Axe側の設定の詳しい意味は、[Axeの設定](/guide/client-config#サーバー版のとき)にあります。
+つながらないときは、[サーバー版で困ったとき](/server/troubleshooting)を見てください。
 
-## 12. カスタムドメインを付ける
+## 14. カスタムドメインを付ける
 
 `*.workers.dev`のURLのままでも遊べますが、**本番ではカスタムドメインを付けてください**。
 画像と音声を近くのデータセンターに置いておくしくみ（Cache API）は、`*.workers.dev`では働きません。
@@ -293,60 +422,28 @@ Axeやほかのサービスとは別の、このWorkerのためだけのホス�
 Discordの戻り先は、Axeの`backend.url`と同じドメインで登録します。
 `*.workers.dev`で登録したままカスタムドメインから使うと、Discordが`Invalid OAuth2 redirect_uri`を出して、ログインできません。
 
-## 設定を変えるとき
+## 15. 更新のワークフローを入れる
 
-設定は、2つの場所に分かれています。
+新しい版が出たときに、GitHubの画面でボタンを押すだけで上げられるようにしておきます。
+Deployボタンが作ったリポジトリは、このリポジトリとは別のものです。
+このリポジトリが新しくなっても、あなたのサーバーは自動では変わりません。
+新しい版を取り込むしくみ（GitHub Actionsのワークフロー）を、自分のリポジトリに入れます。
 
-- `ACCESS_CONTROL_ALLOW_ORIGIN`と`ROOM_RETENTION_HOURS`：複製したリポジトリの`wrangler.jsonc`。GitHubの画面で書き換えます（手順8）。
-- ログインの3つ（`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`）：Workerのシークレット。Cloudflareのダッシュボードで書き換えます。
+1. [GitHub](https://github.com/)で、手順8で複製した自分のリポジトリを開きます。
+2. ファイルの一覧の上の**Add file**から、**Create new file**を選びます。
+3. ファイルの名前の欄に、`.github/workflows/update.yml`と入れます。`/`を打つたびに、フォルダとして区切られます。
+4. 下の中身を、右上のコピーのボタンですべてコピーし、大きな入力欄に貼り付けます。
+5. 右上の**Commit changes...** を押し、出てきた画面でもう一度**Commit changes**を押します。
 
-変えかたの手順と、`SESSION_SECRET`を替えたときに起きることは、[設定項目](/server/configuration#値の置き場所)にあります。
+<<< @/../scripts/update/workflow.yml
 
-## 手元からwranglerでデプロイする
+ファイルを足すと、Cloudflareがデプロイし直しますが、サーバーの中身は変わりません。
+これで、置く作業は終わりです。
+新しい版が出たときの上げかたは、[新しい版にする](/operate/update#_2-新しい版にする)にあります。
 
-Deployボタンを使わずに、手元からデプロイすることもできます。
-Node.jsとGitが入っていて、ターミナルが使える人向けです。
+## 置いたあと
 
-```sh
-git clone https://github.com/Xelltis/udonarium_axe_backend.git
-cd udonarium_axe_backend/apps/cloudflare
-npm ci
-npx wrangler login
-npx wrangler deploy --name my-udonarium-axe \
-  --var ACCESS_CONTROL_ALLOW_ORIGIN:https://axe.example.com
-```
-
-- `--name`でWorkerの名前を決めます。R2のバケットは「<この名前>-assets」で、最初のデプロイのときに作られます。部屋のサーバーのDurable Objectsも、このときに作られます。
-- `--var`で、`wrangler.jsonc`に書いてある手元用の値（`http://localhost:4200`）を差し替えます。
-- 2回目からは同じコマンドで更新でき、バケットはそのまま使い続けます。
-
-ログインを使うときは、最初のデプロイのあとに、3つをシークレットとして入れます。
-シークレットは、デプロイし直しても残ります。
-
-```sh
-npx wrangler secret put DISCORD_CLIENT_ID --name my-udonarium-axe
-npx wrangler secret put DISCORD_CLIENT_SECRET --name my-udonarium-axe
-openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET --name my-udonarium-axe
-```
-
-## 何台も置くとき
-
-身内用と公開用など、同じCloudflareアカウントに何台でも置けます。
-Workerの名前を変えてデプロイすれば、R2のバケットも部屋もWorkerごとに別々に作られ、レート制限も別々に数えます。
-Deployボタンで置くときは、リポジトリの名前とWorkerの名前を、両方とも前と違うものにします。
-
-## 更新するとき
-
-Deployボタンで作ったリポジトリは、このリポジトリとは別のものです。
-このリポジトリが新しくなっても、あなたのWorkerは自動では変わりません。
-新しい版を取り込むには、このリポジトリの`apps/cloudflare`の変更を、複製したリポジトリに取り込みます。
-複製したリポジトリに変更が入ると、Cloudflareが自動でデプロイし直します（Workers Builds）。
-
-取り込むときに`wrangler.jsonc`を上書きすると、`ACCESS_CONTROL_ALLOW_ORIGIN`が`http://localhost:4200`に戻ります。
-取り込んだあとに、手順8のとおり確かめてください。
-
-## 次に読むもの
-
-- [設定項目](/server/configuration)
-- [運用](/operate/)と[費用と上限](/operate/costs)
-- [困ったとき](/server/troubleshooting)
+- 新しい版が出たら：[新しい版にする](/operate/update)
+- 設定を変えたい：[設定項目](/server/configuration)
+- うまくいかない：[困ったとき](/server/troubleshooting)
+- 身内の外にも開く：[運営する](/operate/)

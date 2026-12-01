@@ -21,7 +21,7 @@
 
 ### `ACCESS_CONTROL_ALLOW_ORIGIN`
 
-Axeを配信しているページのOriginを書きます（→ [設置の準備](/guide/prepare#axeのoriginを確かめる)）。
+Axeを配信しているページのOriginを書きます（→ [AxeのOriginを確かめる](/guide/prepare#axeのoriginを確かめる)）。
 部屋のもの（作る・一覧・入る・削除）、部屋のアセット、ログインとアカウントは、ここに書いたOriginのページからしか受けません。
 Discordでログインしたあとに戻る先も、ここに書いたOriginのページだけです。
 
@@ -109,7 +109,7 @@ Cloudflare版の設定は、2つの場所に分かれています。
 | `DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`、`ADMIN_DISCORD_IDS`、`ADMIN_PASSKEY_RESET`、`ADMIN_WEBHOOK_URL`、`ADMIN_STORAGE_ALERT_GB`、`ROOM_STORAGE_LIMIT_MB`、`ADMIN_CONTACT_URL` | Workerのシークレット     | Cloudflareのダッシュボードで書き換える           |
 
 `wrangler.jsonc`に書いた値は、デプロイのたびにWorkerの設定を上書きします。
-Deployボタンで置いたときは、複製したリポジトリに変更が入るたびにデプロイし直すので、`ACCESS_CONTROL_ALLOW_ORIGIN`は`wrangler.jsonc`の側で書き換えます（→ [Cloudflareに置く](/server/cloudflare#_8-originの設定を確かめる)）。
+Deployボタンで置いたときは、複製したリポジトリに変更が入るたびにデプロイし直すので、`ACCESS_CONTROL_ALLOW_ORIGIN`は`wrangler.jsonc`の側で書き換えます（→ [Cloudflareに置く](/server/cloudflare#_10-originの設定を確かめる)）。
 `wrangler.jsonc`の既定の`http://localhost:4200`は、Axeを手元で開発するときのものです。
 
 シークレットを変えるときは、次のようにします。
@@ -128,18 +128,18 @@ Deployボタンで置いたときは、複製したリポジトリに変更が�
 Workerが使うCloudflareの資源です。
 `wrangler.jsonc`に書いてあり、最初のデプロイで作られます。
 
-| 名前             | 種類             | 内容                                                                                                     |
-| ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------- |
-| `ASSETS`         | R2バケット       | 部屋ごとの画像と音声の置き場。名前は書かず、最初のデプロイで「<Workerの名前>-assets」が作られる          |
-| `ROOMS`          | Durable Object   | 部屋ごとに1つ（`RoomDurableObject`）。名前は部屋の鍵                                                     |
-| `LOBBY`          | Durable Object   | 部屋の一覧（`LobbyDurableObject`）。Workerに1つ                                                          |
-| `ACCOUNTS`       | Durable Object   | ログインした人ごとに1つ（`AccountDurableObject`）。名前は`discord:<ID>`                                  |
-| `MODERATION`     | Durable Object   | 運営する人のBANと記録（`ModerationDurableObject`）。Workerに1つ（→ [管理画面とBAN](/operate/admin)）     |
-| `UPLOAD_LIMITER` | レート制限       | 新しく置くPUTと、部屋のアセットを消すDELETEを、送信元ごとに合わせて1分100件まで                          |
-| `READ_LIMITER`   | レート制限       | R2を読むGETとHEAD、部屋の一覧、鍵で1つ引く部屋、部屋のアセットの一覧を、送信元ごとに合わせて1分600件まで |
-| `ROOM_LIMITER`   | レート制限       | 部屋を作る・削除する・部屋に入るのを、送信元ごとに合わせて1分30回まで                                    |
-| `AUTH_LIMITER`   | レート制限       | Discordから戻るのと、トークンの発行・更新、ログアウトを、送信元ごとに合わせて1分60回まで                 |
-| `METRICS`        | Analytics Engine | 部屋で起きたことを書くデータセット`udonarium_axe_rooms`（→ [部屋の記録](/operate/#部屋の記録)）          |
+| 名前             | 種類             | 内容                                                                                                                                                                   |
+| ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ASSETS`         | R2バケット       | 部屋ごとの画像と音声の置き場。名前は書かず、最初のデプロイで「<Workerの名前>-assets」が作られる。Deployボタンで置いたときは、画面で付けた名前が`bucket_name`に書かれる |
+| `ROOMS`          | Durable Object   | 部屋ごとに1つ（`RoomDurableObject`）。名前は部屋の鍵                                                                                                                   |
+| `LOBBY`          | Durable Object   | 部屋の一覧（`LobbyDurableObject`）。Workerに1つ                                                                                                                        |
+| `ACCOUNTS`       | Durable Object   | ログインした人ごとに1つ（`AccountDurableObject`）。名前は`discord:<ID>`                                                                                                |
+| `MODERATION`     | Durable Object   | 運営する人のBANと記録（`ModerationDurableObject`）。Workerに1つ（→ [管理画面とBAN](/operate/admin)）                                                                   |
+| `UPLOAD_LIMITER` | レート制限       | 新しく置くPUTと、部屋のアセットを消すDELETEを、送信元ごとに合わせて1分100件まで                                                                                        |
+| `READ_LIMITER`   | レート制限       | R2を読むGETとHEAD、部屋の一覧、鍵で1つ引く部屋、部屋のアセットの一覧を、送信元ごとに合わせて1分600件まで                                                               |
+| `ROOM_LIMITER`   | レート制限       | 部屋を作る・削除する・部屋に入るのを、送信元ごとに合わせて1分30回まで                                                                                                  |
+| `AUTH_LIMITER`   | レート制限       | Discordから戻るのと、トークンの発行・更新、ログアウトを、送信元ごとに合わせて1分60回まで                                                                               |
+| `METRICS`        | Analytics Engine | 部屋で起きたことを書くデータセット`udonarium_axe_rooms`（→ [部屋の記録](/operate/#部屋の記録)）                                                                        |
 
 - Durable Objectsは、SQLiteに状態を置く種類です。クラスの名前を変えたり消したりするときは、`migrations`に新しい`tag`を足します（今ある`tag`は書き換えません）。
 - 部屋のフレームのgzip、パスワードのハッシュ、トークンの署名に`node:zlib`と`node:crypto`を使うので、`compatibility_flags`に`nodejs_compat`を入れています。
@@ -172,7 +172,7 @@ cp .dev.vars.example .dev.vars   # ログインの3つを書く
 npm run dev                      # http://localhost:8787
 ```
 
-管理画面も試すときは、`.dev.vars`に`ADMIN_DISCORD_IDS`（自分のDiscordのユーザーID）も書き、DiscordのアプリのRedirectsに`http://localhost:8787/admin/login/callback`を足してから、`http://localhost:8787/admin`を開きます（→ [管理画面とBAN](/operate/admin)）。
+管理画面も試すときは、`.dev.vars`の`ADMIN_DISCORD_IDS`の行の頭の`#`を外して自分のDiscordのユーザーIDを書き、DiscordのアプリのRedirectsに`http://localhost:8787/admin/login/callback`を足してから、`http://localhost:8787/admin`を開きます（→ [管理画面とBAN](/operate/admin)）。
 `.dev.vars`は、Gitに入らないようにしてあります。
 
 ## Vercel版
@@ -204,8 +204,38 @@ Vercelは、Functionの最大実行時間（無料のプランは300秒）でWeb
 
 ### 値を変える
 
-Vercelでは、環境変数を変えても、いま動いているデプロイには反映されません。
-変えたあとは、**Deployments**から最新のデプロイを選び、**Redeploy**を押します（→ [Vercelに置く](/server/vercel#_7-デプロイし直す)）。
+環境変数を足す・直す操作と、そのあとにデプロイし直す操作は、SkyWay版のVercel版と同じです（→ [SkyWay版の設定項目](/skyway/configuration#値を変える)）。
+`DISCORD_CLIENT_SECRET`や`SESSION_SECRET`のような秘密の値は、種類を**Secret**にします。
+環境変数を変えても、デプロイし直すまでは反映されません。
+
+### 掃除の鍵を入れる（任意）
+
+時間が過ぎた部屋と、消し残した画像や音声を消す掃除は、`vercel.json`に書いたVercel Cronが1日1回呼びます（`/internal/sweep`）。
+`ADMIN_STORAGE_ALERT_GB`を入れていれば、掃除のあとに置き場所の使用量も数えます（→ [`ADMIN_STORAGE_ALERT_GB`](/server/configuration#admin-storage-alert-gb)）。
+環境変数`CRON_SECRET`に乱数を入れておくと、Vercel Cronのほかからは呼べなくなります。
+入れないときは、だれでも呼べるので、掃除は12時間に1回までです。それより早く呼ばれると、掃除せずに`429`を返します。
+
+1. `SESSION_SECRET`と同じ方法で、乱数を作ります（→ [Vercelに置く](/server/vercel#_5-session-secret-を作る)）。`SESSION_SECRET`とは別のものにします。
+2. 左のサイドバーの**Environment Variables**で、**Name**を`CRON_SECRET`、**Value**を作った乱数にし、種類を**Secret**にして**Save**を押します。
+3. 上の[値を変える](#値を変える)のとおりデプロイし直します。
+
+### SkyWayのトークン発行と一緒に置く
+
+同じプロジェクトに`SKYWAY_APP_ID`と`SKYWAY_SECRET`も入れれば、SkyWay版のトークン発行も受け持ちます。
+別々のプロジェクトに分けても構いません。
+環境変数の足しかたは、上の[値を変える](#値を変える)のとおりです。
+
+### 独自ドメインで公開する
+
+自分のドメインで公開するときは、プロジェクトの**Settings**の**Domains**から足します。
+足したあとは、次の3つをそろえて新しいドメインに変えます。
+
+- Axeの`backend.url`
+- Discordのアプリに登録した戻り先のURL（新しいドメインのものを足す）
+- 確かめるときに開くURL
+
+Discordの戻り先は、Axeの`backend.url`と同じドメインで登録します。
+ドメインが違うと、Discordが`Invalid OAuth2 redirect_uri`を出して、ログインできません。
 
 ### 手元で動かす
 

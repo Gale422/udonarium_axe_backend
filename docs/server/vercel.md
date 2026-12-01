@@ -4,23 +4,11 @@
 Cloudflare版と同じ部屋のサーバーが、VercelとRedisとVercel Blobの上で動きます。
 かかる時間は、アカウント作りを含めて1時間ほどです。
 
-<Journey mode="server" here="vercel" />
+準備からAxeにつなぐところまでを、このページに順に書いています。
+ほかのページを先に読まなくても、上から進めれば置き終わります。
 
 どちらにするか迷ったら、長く安定して置けるCloudflare版をすすめます（→ [どれを置くか](/guide/choose#サーバー版-cloudflare版かvercel版か)）。
-Cloudflare版との違いは、次のとおりです。
-
-| 項目                   | Cloudflare版                                   | Vercel版                                                                                                 |
-| ---------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 部屋の状態             | 部屋ごとのDurable Object                       | Redis。部屋のWebSocketを受けたインスタンスの1つが部屋を受け持ち、ほかのインスタンスはそこへ中継する      |
-| 部屋のアセット         | R2                                             | Vercel Blob（private）                                                                                   |
-| WebSocketの長さ        | 切れない                                       | Functionの最大実行時間（無料のプランは300秒）まで。その前に部屋のサーバーが閉じて、Axeが静かにつなぎ直す |
-| 1回のアップロード      | 種類ごとの上限（画像2MiB、音声10MiB）まで      | 4,000,000バイトまで。それより大きい音声は、AxeがBlobへ直接上げる                                         |
-| 時間が過ぎた部屋を消す | 部屋ごとのアラーム                             | 一覧・作る・入るのついでと、1日1回のVercel Cron                                                          |
-| 画像と音声のキャッシュ | データセンターに置く（カスタムドメインのとき） | 無い                                                                                                     |
-
-つなぎ直しのあいだも、ほかの人には、出たことも入ったことも見えません。
-ただし、つなぎ直す一瞬に届いた効果音やダイスを転がす演出などは、まれにその人の画面に出ないことがあります。卓の物はつなぎ直したあとにそろいます。
-費用の目安は[費用と上限](/operate/costs#vercel版)にあります。
+Cloudflare版との違いは、[サーバー版のしくみ](/server/#cloudflare版とvercel版の違い)にまとめています。
 
 ::: warning VercelのWebSocketはベータです
 部屋のサーバーは、VercelのWebSocketを使います。
@@ -34,59 +22,201 @@ Vercelの画面は英語だけです。
 
 ## 0. 用意するもの
 
-- GitHubのアカウント（→ [設置の準備](/guide/prepare#githubのアカウントを作る)）
-- Vercelのアカウント（→ [Vercelに置く（SkyWay版）の手順1](/skyway/vercel#_1-vercelのアカウントを作る)）
-- AxeのOrigin（→ [設置の準備](/guide/prepare#axeのoriginを確かめる)）
-- `SESSION_SECRET`に入れる乱数（→ [設置の準備](/guide/prepare#乱数を作る-session-secret)）
+- 配信しているAxe（開いたときのURLが分かれば足ります）
+- メールアドレス（GitHubのアカウントを作るため）
+- Discordのアカウント（ログインに使うアプリを作るため。ふだん使っているもので構いません）
+
+Axeをまだ置いていないときは、先に[Axeの利用ガイド](https://xelltis.github.io/udonarium_axe/guide/quickstart)で置き場所を決めてください。
 
 途中で、次の値を入れたり控えたりします。
-パソコンの中にメモのファイルを1つ作り、そこに貼り付けながら進めると迷いません（→ [秘密の値の扱い](/guide/prepare#秘密の値の扱い)）。
+パソコンの中にメモのファイルを1つ作り、そこに貼り付けながら進めると迷いません。
 
-| 値                     | 手に入れるところ                                       | 使う手順     |
-| ---------------------- | ------------------------------------------------------ | ------------ |
-| AxeのOrigin            | [設置の準備](/guide/prepare#axeのoriginを確かめる)     | 手順3        |
-| DiscordのClient ID     | 手順1                                                  | 手順3        |
-| DiscordのClient Secret | 手順1                                                  | 手順3        |
-| `SESSION_SECRET`       | [設置の準備](/guide/prepare#乱数を作る-session-secret) | 手順3        |
-| 部屋のサーバーのURL    | 手順8                                                  | 手順8、9、10 |
+| 値                     | 手に入れるところ | 使う手順       |
+| ---------------------- | ---------------- | -------------- |
+| AxeのOrigin            | 手順1            | 手順7          |
+| DiscordのClient ID     | 手順4            | 手順7          |
+| DiscordのClient Secret | 手順4            | 手順7          |
+| `SESSION_SECRET`       | 手順5            | 手順7          |
+| 部屋のサーバーのURL    | 手順12           | 手順12、13、14 |
 
-## 1. Discordのアプリを作る
+::: warning 秘密の値は人に見せない
+DiscordのClient Secretと`SESSION_SECRET`は、秘密の値です。
+これらを知られると、あなたのアプリやサーバーになりすまして、トークンを作られるおそれがあります。
+チャットやSNS、Issue、スクリーンショットには載せないでください。
+控えておくときは、パスワード管理アプリか、自分のパソコンの中のファイルにします。
+漏れたかもしれないときは、それぞれの画面で作り直し、サーバーの設定を入れ替えます。
+:::
+
+## 1. AxeのOriginを確かめる
+
+部屋のサーバーの`ACCESS_CONTROL_ALLOW_ORIGIN`という設定には、Axeを配信しているページの**Origin**を書きます。
+サーバーは、ここに書いたOriginのページから来たリクエストだけを受けます。
+ほかのサイトに置かれたAxeから、あなたのサーバーが使われないようにするためです。
+
+Originは、Axeを開いたときにブラウザのアドレスバーに出るURLのうち、`https://`からホスト名（とポート）までの部分です。
+パスと、末尾の`/`は含めません。
+
+<OriginAnatomy />
+
+| Axeを開いたときのURL                        | Origin（書く値）             |
+| ------------------------------------------- | ---------------------------- |
+| `https://axe.example.com/`                  | `https://axe.example.com`    |
+| `https://example.com/udonarium/`            | `https://example.com`        |
+| `https://yourname.github.io/udonarium_axe/` | `https://yourname.github.io` |
+
+Axeを2つ以上の場所で配信しているときは、カンマで区切って並べます（例：`https://axe.example.com,https://www.axe.example.com`）。
+`https://`と`http://`、`www`の有無、ポートの番号が違うと、別のOriginとして扱われます。
+
+自分のAxeのOriginをメモに控えます。
+このあとの手順では、`https://axe.example.com`として書きます。
+Originは、あとから設定を変えて書き直せます。
+
+## 2. GitHubのアカウントを作る
+
+Deployボタンを押すと、このリポジトリの中身があなたのGitHubに複製され、そこからデプロイされます。
+そのため、GitHubのアカウントが要ります。
+すでにアカウントがあれば、ログインして手順3に進みます。
+
+1. [GitHub](https://github.com/)を開き、右上の**Sign up**を押します。
+2. メールアドレス、パスワード、ユーザー名、住んでいる国を入れ、画面の案内に従って進めます。
+3. 人間かどうかを確かめるパズルが出たら、案内に従って答えます。広告を止める拡張機能を入れていると、パズルが出ないことがあります。そのときは、拡張機能を一時的に止めます。
+4. メールに届いた確認のコード（8けたの数字）を入れると、アカウントができます。
+
+ユーザー名は、複製したリポジトリのURL（`https://github.com/<ユーザー名>/...`）に出ます。
+
+## 3. Vercelのアカウントを作る
+
+すでにVercelのアカウントがあれば、ログインして手順4に進みます。
+
+1. [Vercelの登録ページ](https://vercel.com/signup)を開きます。
+2. **Continue with GitHub**を押します。GoogleやメールアドレスでもVercelのアカウントは作れますが、GitHubで作ると、あとでGitHubとつなぐ手間が省けます。
+3. GitHubのログインの画面が出たら、ログインします。
+4. VercelにGitHubのアカウントを使わせてよいかを尋ねる画面が出たら、許可するボタンを押します。
+5. プランを尋ねられたら、個人で使う無料のプラン（**Hobby**）を選び、名前を入れて進みます。
+
+Vercelのダッシュボードが開けば、アカウントができています。
+これで、VercelとGitHubがつながります。
+次からは、同じGitHubのアカウントでVercelにログインします。
+
+::: warning 無料のプラン（Hobby）は個人の非商用だけ
+Hobbyは、個人が自分のために使うためのプランです。
+広告を載せる、お金を受け取って運営するなど、誰かの収入につながる使いかたはできません。
+団体での運用や商用のときは、[Vercelのプランの説明](https://vercel.com/docs/plans/hobby)を確かめてください。
+:::
+
+## 4. Discordのアプリを作る
 
 部屋に入るときのログインに、Discordを使います。
-[Discordのアプリを作る](/server/discord)の手順で、アプリを作り、**Client ID**と**Client Secret**を控えます。
+そのために、Discordのアプリを1つ作ります。
+アプリといっても、プログラムを書くわけではありません。
+Discordに「このサーバーからログインを頼む」と登録し、ログインに使う**Client ID**と**Client Secret**を受け取るだけです。
+ボット（Bot）は作りません。
 
-Discordのアプリに登録する戻り先のURL（Redirects）は、サーバーのURLが決まってから足します（手順8）。
+### アプリを作る
+
+1. [Discord Developer Portal](https://discord.com/developers/applications)を開き、Discordのアカウントでログインします。
+2. 右上の**New Application**を押します。
+3. 「Create a new app」の画面で、**Name**に名前を入れます。この名前は、ログインのときにDiscordが出す確認の画面で、ログインする人に見えます。卓や配信の名前にすると分かりやすくなります（例：`Udonarium Axe`）。
+4. **Team**の欄は、Discordのチームに入っている人にだけ出ます。出たときは、**Personal**のままにします。
+5. 「By clicking Create, you agree to the Discord Developer Terms of Service and Developer Policy.」のチェックを入れます。開発者向けの規約に同意するという意味です。
+6. 名前とチェックがそろうと、**Create**が押せるようになります。押します。
+7. 人間かどうかを確かめる画面が出たら、案内に従って答えます。
+
+アプリの画面（**General Information**）が開きます。
+アイコンや説明は、入れなくても動きます。
+
+### Client IDとClient Secretを控える
+
+1. 左のメニューの**OAuth2**を開きます。
+2. **Client information**の欄の、**Client ID**の下の**Copy**を押し、メモに貼り付けて控えます。
+3. **Client Secret**は、「Hidden for security」と伏せてあります。その下の**Reset Secret**を押します。
+4. 「Regenerate Secret Key?」と、本当に作り直すかを尋ねられます。作ったばかりのアプリなので、作り直しても困ることはありません。**Yes, do it!** を押します。2段階認証を設定しているアカウントでは、6けたの確認のコードを求められることがあります。
+5. 「A new token was generated! Be sure to copy it as it will not be shown to you again.」と出て、新しいClient Secretが見えるようになります。**Copy**を押して控えます。
+
+::: warning Client Secretは一度しか出ません
+画面を離れると、Client Secretはもう見られません。
+控え忘れたときは、もう一度**Reset Secret**を押して作り直します。
+作り直すと前のものは使えなくなるので、サーバーに入れた値も入れ替えます。
+:::
+
+Discordのアプリに登録する戻り先のURL（Redirects）は、サーバーのURLが決まってから足します（手順12）。
 ここでは、Client IDとClient Secretを控えるところまで進めます。
+**Bot**の画面や、**OAuth2**の画面の**OAuth2 URL Generator**は使いません。
+**OAuth2**の画面の**Public Client**は、オフのままにします。
 
-## 2. Deployボタンを押す
+## 5. `SESSION_SECRET`を作る
+
+ログインのトークンに署名するための乱数を作ります。
+自分で考えた文字列ではなく、パソコンに作らせてください。
+
+### Windows
+
+1. スタートボタンを押し、`PowerShell`と打って、出てきた**Windows PowerShell**を開きます。
+2. 次の1行を貼り付けて、Enterキーを押します。
+
+   ```powershell
+   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+   ```
+
+3. 64文字の英数字と記号（`+`、`/`）が1行出ます。それを選んでコピーし、メモに控えます。
+
+### Mac
+
+1. Spotlight（`command`＋スペース）で`ターミナル`と打ち、**ターミナル**を開きます。
+2. 次の1行を貼り付けて、returnキーを押します。
+
+   ```sh
+   openssl rand -base64 48
+   ```
+
+3. 64文字の英数字と記号が1行出ます。それを選んでコピーし、メモに控えます。
+
+出てきた文字列は、毎回違います。
+デプロイするサーバーごとに、新しく作ってください。
+
+## 6. Deployボタンを押す
 
 下のボタンを押します。
 トークン発行のボタンとは、入れる環境変数が違います。
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FXelltis%2Fudonarium_axe_backend%2Ftree%2Fmain%2Fapps%2Fvercel&env=ACCESS_CONTROL_ALLOW_ORIGIN,DISCORD_CLIENT_ID,DISCORD_CLIENT_SECRET,SESSION_SECRET&envDescription=%E3%81%9D%E3%82%8C%E3%81%9E%E3%82%8C%E3%81%AE%E6%AC%84%E3%81%AB%E5%85%A5%E3%82%8C%E3%82%8B%E5%80%A4%E3%81%AF%E3%80%81Learn%20More%E3%81%8B%E3%82%89%E9%96%8B%E3%81%8F%E6%89%8B%E9%A0%86%E3%81%AE%E3%83%9A%E3%83%BC%E3%82%B8%E3%81%AB%E3%81%82%E3%82%8A%E3%81%BE%E3%81%99%E3%80%82&envLink=https%3A%2F%2Fxelltis.github.io%2Fudonarium_axe_backend%2Fserver%2Fvercel%23_3-%E7%92%B0%E5%A2%83%E5%A4%89%E6%95%B0%E3%82%92%E5%85%A5%E3%82%8C%E3%82%8B&project-name=my-udonarium-rooms-vercel&repository-name=my-udonarium-rooms-vercel)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FXelltis%2Fudonarium_axe_backend%2Ftree%2Fmain%2Fapps%2Fvercel&env=ACCESS_CONTROL_ALLOW_ORIGIN,DISCORD_CLIENT_ID,DISCORD_CLIENT_SECRET,SESSION_SECRET&envDescription=%E3%81%9D%E3%82%8C%E3%81%9E%E3%82%8C%E3%81%AE%E6%AC%84%E3%81%AB%E5%85%A5%E3%82%8C%E3%82%8B%E5%80%A4%E3%81%AF%E3%80%81Learn%20More%E3%81%8B%E3%82%89%E9%96%8B%E3%81%8F%E6%89%8B%E9%A0%86%E3%81%AE%E3%83%9A%E3%83%BC%E3%82%B8%E3%81%AB%E3%81%82%E3%82%8A%E3%81%BE%E3%81%99%E3%80%82&envLink=https%3A%2F%2Fxelltis.github.io%2Fudonarium_axe_backend%2Fserver%2Fvercel%23_7-%E7%92%B0%E5%A2%83%E5%A4%89%E6%95%B0%E3%82%92%E5%85%A5%E3%82%8C%E3%82%8B&project-name=my-udonarium-rooms-vercel&repository-name=my-udonarium-rooms-vercel)
 
 <DeployMap kind="vercel-rooms" />
 
-**New Project**の画面が開くので、複製先のリポジトリを作ります。
-画面の進みかたは、[Vercelに置く（SkyWay版）の手順3](/skyway/vercel#_3-複製先のリポジトリを決める)と同じです。
-リポジトリの名前の欄には、`my-udonarium-rooms-vercel`が入っています。そのままで構いません。
+Vercelの新しいプロジェクトを作る画面（**New Project**）が開きます。
+ログインしていないときは「Sign in to clone and deploy.」と出るので、**Continue with GitHub**を押してログインします。
 
-## 3. 環境変数を入れる
+このボタンは、このリポジトリの`apps/vercel`だけを、あなたのGitHubに新しいリポジトリとして複製し、そこからVercelにデプロイします。
+このリポジトリそのものは変わりません。
+
+**New Project**の画面の、リポジトリを作るカードで、複製先を決めます。
+カードには「Create a Git repository to easily update your project after deploying it.」と書いてあります。
+
+1. **Git Providers**の中から、**GitHub**を押します。
+2. **Git Scope**で、自分の個人のアカウントを選びます。無料のプランでは、GitHubの組織（Organization）の非公開リポジトリからはデプロイできません。
+3. 自分のアカウントが出てこないときは、**Git Scope**の中の**Add GitHub Scope**を選びます。GitHubの画面が開くので、Vercelを入れる先に自分のアカウントを選び、**Install**を押します。
+4. **Private Repository Name**の欄には、`my-udonarium-rooms-vercel`が入っています。そのままで構いません。身内用と公開用など、2つ以上置くときは、名前を変えます。
+5. 名前の欄の中のスイッチで、非公開（private）にするか公開にするかを選べます。最初は非公開になっています。どちらでも動くので、そのままにします。
+6. **Create**を押します。
+
+## 7. 環境変数を入れる
 
 **Add Environment Variables**のカードに、環境変数を入れる欄が4つ出ます。
 左の**Name**には名前が入っているので、右の**Value**に値を入れます。
 
-| 名前                          | 入れる値                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| `ACCESS_CONTROL_ALLOW_ORIGIN` | AxeのOrigin（例：`https://axe.example.com`）。`*`は使えない                          |
-| `DISCORD_CLIENT_ID`           | 手順1で控えたClient ID                                                               |
-| `DISCORD_CLIENT_SECRET`       | 手順1で控えたClient Secret                                                           |
-| `SESSION_SECRET`              | 自分で作った64文字の乱数（→ [設置の準備](/guide/prepare#乱数を作る-session-secret)） |
+| 名前                          | 入れる値                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ACCESS_CONTROL_ALLOW_ORIGIN` | 手順1のOrigin（例：`https://axe.example.com`）。2つ以上あるときはカンマで区切る。`*`は使えない |
+| `DISCORD_CLIENT_ID`           | 手順4で控えたClient ID                                                                         |
+| `DISCORD_CLIENT_SECRET`       | 手順4で控えたClient Secret                                                                     |
+| `SESSION_SECRET`              | 手順5で作った乱数                                                                              |
 
 `ACCESS_CONTROL_ALLOW_ORIGIN`に`*`と書くと、Discordから戻る先として認めないので、だれもログインできません。
 AxeのOriginを、名前で書いてください。
 
-## 4. デプロイする
+値は、コピーして貼り付けます。前後に空白や改行が入らないように気をつけてください。
+
+## 8. デプロイする
 
 **Deploy**を押し、ビルドが終わるのを待ちます（1〜2分ほど）。
 「Deployment completed.」と出て、デプロイできたことを知らせる画面に変わったら、ダッシュボードへ進むボタンを押して、プロジェクトの画面に進みます。
@@ -95,7 +225,7 @@ AxeのOriginを、名前で書いてください。
 そのため、部屋のサーバーは`config-invalid`を返します。
 次の手順でつなげば直ります。
 
-## 5. Redisをつなぐ
+## 9. Redisをつなぐ
 
 Redisは、部屋の状態、部屋の一覧、ログインした人のアカウントを置くデータベースです。
 VercelのMarketplaceから、Upstashの無料のRedis（**Upstash for Redis**）を作ってつなぎます。
@@ -125,7 +255,7 @@ Freeのプランで作れるデータベースは、1つのUpstashのアカウ�
 Upstashのデータベースの画面に出ている、`rediss://`で始まる接続先の文字列をコピーし、**Name**を`REDIS_URL`、**Value**をその文字列にして**Save**を押します。
 `https://`で始まるもの（REST APIのURL）は使えません。
 
-## 6. Blobのストアをつなぐ
+## 10. Blobのストアをつなぐ
 
 Vercel Blobは、部屋に置いた画像と音声の置き場です。
 
@@ -140,30 +270,49 @@ Vercel Blobは、部屋に置いた画像と音声の置き場です。
 **Environment Variables**の一覧で、`BLOB_STORE_ID`があるかを確かめます。
 Vercelの上では、これで読み書きできます。
 
-## 7. デプロイし直す
+## 11. デプロイし直す
 
 RedisとBlobの変数は、いま動いているデプロイには入っていません。
 デプロイし直して、読み込ませます。
-やりかたは、[Vercelに置く（SkyWay版）の「設定を直す」](/skyway/vercel#設定を直す)の、デプロイし直す手順と同じです。
-**Deployments**のいちばん上のデプロイの **…** から**Redeploy**を選び、ビルドのキャッシュは使わずにデプロイし直します。
 
-## 8. URLを控えて、Discordに戻り先を登録する
+1. 左のサイドバーの**Deployments**を開きます。
+2. いちばん上（最新）のデプロイの右の **…** から、**Redeploy**を選びます。古いデプロイからはやり直せないので、いちばん上のものを選びます。
+3. 「Redeploy」の画面が出ます。**Choose Environment**は**Production**のままにし、**Use existing Build Cache.** のチェックは外したままにします。
+4. **Redeploy**を押します。1〜2分で、新しいデプロイに替わります。
+
+## 12. URLを控えて、Discordに戻り先を登録する
 
 プロジェクトの画面の最初のページ（Overview）に、本番のドメインが出ています。
 `my-udonarium-rooms-vercel.vercel.app`のような名前です。
 この前に`https://`を付けたものが、**部屋のサーバーのURL**です。
+このあとの手順では、`https://my-udonarium-rooms-vercel.vercel.app`として書きます。
 
-Discordのアプリに戻り先を登録します（→ [Discordのアプリを作る](/server/discord#_3-戻り先のurlを登録する)）。
-登録するURLは、部屋のサーバーのURLの後ろに`/v1/login/discord/callback`を付けたものです。
+Discordでログインしたあと、Discordは決められたURLにだけ戻ります。
+
+<LoginFlow />
+
+その戻り先として、部屋のサーバーのURLの後ろに`/v1/login/discord/callback`を付けたものを登録します。
 
 ```text
 https://my-udonarium-rooms-vercel.vercel.app/v1/login/discord/callback
 ```
 
+1. [Discord Developer Portal](https://discord.com/developers/applications)で、手順4で作ったアプリを開き、左のメニューの**OAuth2**を開きます。
+2. **Redirects**の欄の**Add Redirect**を押します。すでに1つ登録してあるときは、ボタンの名前が**Add Another**になっています。
+3. 出てきた欄に、上の形のURLを入れます。`my-udonarium-rooms-vercel.vercel.app`のところは、上で控えた自分のドメインにします。
+4. 画面の下に「Careful — you have unsaved changes!」という帯が出るので、**Save Changes**を押します。押さないと、登録されません。
+5. 帯が消えれば、登録できています。「You provided an invalid redirect URI.」と出たときは、URLの形が違います。`https://`から始まっているか、前後に空白が入っていないかを確かめます。
+
+URLは上の形のとおりに書き、末尾に`/`を付けません。
+1文字でも違うと、ログインのときにDiscordが`Invalid OAuth2 redirect_uri`を出します。
+戻り先は、1つのアプリに複数登録できます。
+あとで独自ドメインで公開するときは、そのドメインのURLも足します（→ [独自ドメインで公開する](/server/configuration#独自ドメインで公開する)）。
+運営する人の管理画面を使うときは、同じドメインで末尾を`/admin/login/callback`にしたURLも足します（→ [管理画面とBAN](/operate/admin#使えるようにする)）。
+
 `*-git-*.vercel.app`のような、プレビューのデプロイのURLは使えません。
 プレビューのURLはデプロイのたびに替わるので、そこからはログインできません。
 
-## 9. 動いているか確かめる
+## 13. 動いているか確かめる
 
 ブラウザで、部屋のサーバーのURLを開きます。
 
@@ -188,20 +337,23 @@ https://my-udonarium-rooms-vercel.vercel.app/v1/login/discord
 
 `config-invalid`のときは、左のサイドバーの**Logs**を開きます。
 足りない設定の名前が、ログに出ています。
+環境変数の直しかたは、[設定項目](/server/configuration#値を変える)にあります。
 無料のプランでは、ログは1時間しか残らないので、URLを開いた直後に見てください。
-直したら、手順7のとおりデプロイし直します。
+直したら、手順11のとおりデプロイし直します。
 
-ターミナルが使えるなら、Originを付けて確かめることもできます（→ [設置の準備](/guide/prepare#ターミナルから確かめる-使える人だけ)）。
-`{"providers":["discord"]}`と返れば、ログインが使えます。
+## 14. Axeにつなぐ
 
-```sh
-curl -H "Origin: https://axe.example.com" https://my-udonarium-rooms-vercel.vercel.app/v1/auth/config
+最後に、Axeの設定のファイルを書き換えて、Axeと部屋のサーバーをつなぎます。
+書き換えるのは、Axeを配信している場所（`index.html`のあるフォルダ）の中の、`assets/config.json`です。
+
+```text
+（Axeの配信先）
+ ├─ index.html
+ └─ assets/
+     └─ config.json   ← これ
 ```
 
-## 10. Axeにつなぐ
-
-Axeを配信している場所の`assets/config.json`を開き、`transport`を`"server"`にして、`backend.url`に部屋のサーバーのURLを書きます。
-書きかたは[設置の準備](/guide/prepare#テキストファイルを書く)にあります。
+このファイルを開き、`transport`を`"server"`にして、`backend.url`に部屋のサーバーのURLを書きます。
 
 ```json
 {
@@ -212,6 +364,14 @@ Axeを配信している場所の`assets/config.json`を開き、`transport`を`
 }
 ```
 
+`config.json`はテキストエディターで書きます。
+WordやGoogleドキュメントのような文書の作成ソフトは、見えない書式を混ぜるので使えません。
+[Visual Studio Code](https://code.visualstudio.com/)のようなプログラム向けのエディターがあれば、それがいちばん確実です。
+パソコンに最初から入っているものでも、次のようにすれば書けます。
+
+- Windowsでは、ファイルを右クリックして**プログラムから開く**→**メモ帳**を選びます。
+- Macでは、**テキストエディット**で開きます。先にメニューの**編集**→**自動置換**で、**スマート引用符**のチェックを外します。入れたままだと、打った`"`が`“`や`”`に置き換わり、Axeが設定を読めなくなります。
+
 書き換えた`config.json`を配信先に置き直して、Axeを開きます。
 
 1. ロビーの上に「Discordでログイン」が出ていれば、Axeが部屋のサーバーにつながっています。
@@ -220,43 +380,30 @@ Axeを配信している場所の`assets/config.json`を開き、`transport`を`
 4. ほかのブラウザ（または別の人）から同じ部屋に入れれば、完成です。ログインしていない人は、見学として入ります。
 
 Axe側の設定の詳しい意味は、[Axeの設定](/guide/client-config#サーバー版のとき)にあります。
+つながらないときは、[サーバー版で困ったとき](/server/troubleshooting)を見てください。
 
-## 掃除の鍵を入れる（任意）
+## 15. 更新のワークフローを入れる
 
-時間が過ぎた部屋と、消し残した画像や音声を消す掃除は、`vercel.json`に書いたVercel Cronが1日1回呼びます（`/internal/sweep`）。
-`ADMIN_STORAGE_ALERT_GB`を入れていれば、掃除のあとに置き場所の使用量も数えます（→ [`ADMIN_STORAGE_ALERT_GB`](/server/configuration#admin-storage-alert-gb)）。
-環境変数`CRON_SECRET`に乱数を入れておくと、Vercel Cronのほかからは呼べなくなります。
-入れないときは、だれでも呼べるので、掃除は12時間に1回までです。それより早く呼ばれると、掃除せずに`429`を返します。
+新しい版が出たときに、GitHubの画面でボタンを押すだけで上げられるようにしておきます。
+Deployボタンが作ったリポジトリは、このリポジトリとは別のものです。
+このリポジトリが新しくなっても、あなたのサーバーは自動では変わりません。
+新しい版を取り込むしくみ（GitHub Actionsのワークフロー）を、自分のリポジトリに入れます。
 
-1. [設置の準備](/guide/prepare#乱数を作る-session-secret)と同じ方法で、乱数を作ります。`SESSION_SECRET`とは別のものにします。
-2. 左のサイドバーの**Environment Variables**で、**Name**を`CRON_SECRET`、**Value**を作った乱数にし、種類を**Secret**にして**Save**を押します。
-3. 手順7のとおりデプロイし直します。
+1. [GitHub](https://github.com/)で、手順6で複製した自分のリポジトリを開きます。
+2. ファイルの一覧の上の**Add file**から、**Create new file**を選びます。
+3. ファイルの名前の欄に、`.github/workflows/update.yml`と入れます。`/`を打つたびに、フォルダとして区切られます。
+4. 下の中身を、右上のコピーのボタンですべてコピーし、大きな入力欄に貼り付けます。
+5. 右上の**Commit changes...** を押し、出てきた画面でもう一度**Commit changes**を押します。
 
-## SkyWayのトークン発行と一緒に置く
+<<< @/../scripts/update/workflow.yml
 
-同じプロジェクトに`SKYWAY_APP_ID`と`SKYWAY_SECRET`も入れれば、SkyWay版のトークン発行も受け持ちます。
-別々のプロジェクトに分けても構いません。
-環境変数の足しかたは、[Vercelに置く（SkyWay版）の「設定を直す」](/skyway/vercel#設定を直す)と同じです。
+ファイルを足すと、Vercelがデプロイし直しますが、サーバーの中身は変わりません。
+これで、置く作業は終わりです。
+新しい版が出たときの上げかたは、[新しい版にする](/operate/update#_2-新しい版にする)にあります。
 
-## 独自ドメインで公開する
+## 置いたあと
 
-自分のドメインで公開するときは、プロジェクトの**Settings**の**Domains**から足します。
-足したあとは、次の3つをそろえて新しいドメインに変えます。
-
-- Axeの`backend.url`
-- Discordのアプリに登録した戻り先のURL（新しいドメインのものを足す）
-- 確かめるときに開くURL
-
-Discordの戻り先は、Axeの`backend.url`と同じドメインで登録します。
-ドメインが違うと、Discordが`Invalid OAuth2 redirect_uri`を出して、ログインできません。
-
-## 更新するとき
-
-[Vercelに置く（SkyWay版）の「更新するとき」](/skyway/vercel#更新するとき)と同じです。
-新しいプロジェクトを作り直すときは、古いプロジェクトにつないでいたRedisとBlobのストアを、新しいプロジェクトにつなぎます（手順5と手順6の、つなぐところ）。
-つなげば、部屋と画像はそのまま使えます。
-Discordの戻り先とAxeの`backend.url`も、新しいURLに変えます。
-
-## うまくいかないとき
-
-[サーバー版で困ったとき](/server/troubleshooting)を見てください。
+- 新しい版が出たら：[新しい版にする](/operate/update)
+- 設定を変えたい：[設定項目](/server/configuration)
+- うまくいかない：[困ったとき](/server/troubleshooting)
+- 身内の外にも開く：[運営する](/operate/)
