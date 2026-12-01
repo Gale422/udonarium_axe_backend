@@ -189,9 +189,18 @@ export default defineConfig({
   themeConfig: {
     logo: '/favicon.svg',
     nav: [
-      { text: 'はじめに', link: '/guide/' },
-      { text: 'SkyWay版を置く', link: '/skyway/' },
-      { text: 'サーバー版を置く', link: '/server/' },
+      { text: '1. 選ぶ', link: '/guide/choose' },
+      {
+        text: '2. 置く',
+        items: [
+          { text: 'SkyWay版：レンタルサーバー（PHP版）', link: '/skyway/php' },
+          { text: 'SkyWay版：Vercel', link: '/skyway/vercel' },
+          { text: 'SkyWay版：Cloudflare', link: '/skyway/cloudflare' },
+          { text: 'サーバー版：Cloudflare', link: '/server/cloudflare' },
+          { text: 'サーバー版：Vercel', link: '/server/vercel' },
+        ],
+      },
+      { text: '新しい版にする', link: '/operate/update' },
       { text: '運営する', link: '/operate/' },
       { text: 'リファレンス', link: '/reference/' },
       { text: 'リリースノート', link: '/release-notes/' },
@@ -199,38 +208,43 @@ export default defineConfig({
     ],
     sidebar: [
       {
-        text: 'はじめに',
+        text: '1. 選ぶ',
         items: [
           { text: 'はじめに', link: '/guide/' },
           { text: 'どれを置くか', link: '/guide/choose' },
-          { text: '設置の準備', link: '/guide/prepare' },
+        ],
+      },
+      {
+        text: '2. 置く',
+        collapsed: false,
+        items: [
+          { text: 'SkyWay版：レンタルサーバー（PHP版）', link: '/skyway/php' },
+          { text: 'SkyWay版：Vercel', link: '/skyway/vercel' },
+          { text: 'SkyWay版：Cloudflare', link: '/skyway/cloudflare' },
+          { text: 'サーバー版：Cloudflare', link: '/server/cloudflare' },
+          { text: 'サーバー版：Vercel', link: '/server/vercel' },
+        ],
+      },
+      {
+        text: '置いたあと',
+        collapsed: false,
+        items: [
+          { text: '新しい版にする', link: '/operate/update' },
+          { text: 'SkyWay版で困ったとき', link: '/skyway/troubleshooting' },
+          { text: 'サーバー版で困ったとき', link: '/server/troubleshooting' },
+          { text: 'SkyWay版の設定項目', link: '/skyway/configuration' },
+          { text: 'サーバー版の設定項目', link: '/server/configuration' },
           { text: 'Axeの設定（config.json）', link: '/guide/client-config' },
+          { text: '設置で使う操作', link: '/guide/prepare' },
           { text: 'よくある質問', link: '/guide/faq' },
         ],
       },
       {
-        text: 'SkyWay版を置く',
-        collapsed: false,
+        text: 'しくみ',
+        collapsed: true,
         items: [
           { text: 'SkyWay版のしくみ', link: '/skyway/' },
-          { text: 'SkyWayのアプリを作る', link: '/skyway/app' },
-          { text: 'Vercelに置く', link: '/skyway/vercel' },
-          { text: 'レンタルサーバーに置く（PHP版）', link: '/skyway/php' },
-          { text: 'Cloudflareに置く', link: '/skyway/cloudflare' },
-          { text: '設定項目', link: '/skyway/configuration' },
-          { text: '困ったとき', link: '/skyway/troubleshooting' },
-        ],
-      },
-      {
-        text: 'サーバー版を置く',
-        collapsed: false,
-        items: [
           { text: 'サーバー版のしくみ', link: '/server/' },
-          { text: 'Discordのアプリを作る', link: '/server/discord' },
-          { text: 'Cloudflareに置く', link: '/server/cloudflare' },
-          { text: 'Vercelに置く', link: '/server/vercel' },
-          { text: '設定項目', link: '/server/configuration' },
-          { text: '困ったとき', link: '/server/troubleshooting' },
         ],
       },
       {
@@ -261,6 +275,7 @@ export default defineConfig({
         collapsed: true,
         items: [
           { text: '一覧', link: '/release-notes/' },
+          { text: 'v1.8.0', link: '/release-notes/v1.8.0' },
           { text: 'v1.7.0', link: '/release-notes/v1.7.0' },
           { text: 'v1.6.1', link: '/release-notes/v1.6.1' },
           { text: 'v1.6.0', link: '/release-notes/v1.6.0' },

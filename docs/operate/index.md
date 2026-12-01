@@ -91,7 +91,7 @@ Workerが作った答えは、CloudflareのCDNには自動では残りません�
 
 ::: warning `*.workers.dev`ではキャッシュが効きません
 Cache APIは、`*.workers.dev`のURLでは何もしません。
-本番では、Workerにカスタムドメインを付けてください（→ [Cloudflareに置く](/server/cloudflare#_12-カスタムドメインを付ける)）。
+本番では、Workerにカスタムドメインを付けてください（→ [Cloudflareに置く](/server/cloudflare#_14-カスタムドメインを付ける)）。
 :::
 
 R2から消したあとも、データセンターのキャッシュには写しが最長7日残ります。

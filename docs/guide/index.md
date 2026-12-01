@@ -8,47 +8,29 @@ Axeは、HTMLとJavaScriptのファイルだけでできています。
 そのサーバーを置くのが、このドキュメントの目的です。
 Axe本体の置きかたは、[Axeの利用ガイド](https://xelltis.github.io/udonarium_axe/)にあります。
 
-## 2つの方式
-
-Axeの配信には、2つの方式があります。
-どちらにするかは、あなたが配信ごとに、Axeの`config.json`で決めます（→ [Axeの設定](/guide/client-config)）。
-
-| 方式       | 参加者のつながりかた                                                       | 置くサーバー                             |
-| ---------- | -------------------------------------------------------------------------- | ---------------------------------------- |
-| SkyWay版   | 参加者どうしが、[SkyWay](https://skyway.ntt.com/)を使って直接つながる      | トークン発行サーバー（PHP版・Vercel版・Cloudflare版） |
-| サーバー版 | 全員が部屋のサーバーにつながる。部屋のサーバーが卓の状態と画像と音声を持つ | 部屋のサーバー（Cloudflare版かVercel版） |
-
-<ModeCompare />
-
-サーバー版はAxe v1.68.0から使えます。
-全員が抜けても卓が残る、裏向きのカードや秘話を見てはいけない人に届けない、などの違いがあります。
-2つの違いと選びかたは、[どれを置くか](/guide/choose)で詳しく説明しています。
-
 ## 置くまでの流れ
 
 <StepFlow numbered :steps="[
-  { title: 'どれを置くか決める', text: '方式と置き場所を選ぶ', link: '/guide/choose' },
-  { title: '準備する', text: 'アカウントとOriginを確かめる', link: '/guide/prepare' },
-  { title: 'サーバーを置く', text: '選んだものの手順で' },
-  { title: 'Axeにつなぐ', text: 'config.jsonにURLを書く', link: '/guide/client-config' },
-  { title: '公開するなら', text: '費用・安全・規約を確かめる', link: '/operate/' },
+  { title: 'どれを置くか決める', text: '長所と短所を見比べる', link: '/guide/choose' },
+  { title: '手順のページを上から進める', text: '要ることは、すべてそのページにある' },
 ]" />
 
-1. [どれを置くか](/guide/choose)で、方式と置き場所を決めます。
-2. [設置の準備](/guide/prepare)で、要るアカウントと、AxeのOriginを確かめます。
-3. 決めたものの手順で、サーバーを置きます。
+1. [どれを置くか](/guide/choose)で長所と短所を見比べて、置くものを1つ決めます。
+2. 決めたものの手順のページを開き、上から順に進めます。アカウント作りから、Axeにつなぎ、新しい版に上げるしくみを入れるところまで、要ることはすべてそのページに書いてあります。
 
-   | 置くもの                   | 手順                                                                              |
-   | -------------------------- | --------------------------------------------------------------------------------- |
-   | Vercel版（トークン発行）   | [SkyWayのアプリを作る](/skyway/app) → [Vercelに置く](/skyway/vercel)              |
-   | PHP版                      | [SkyWayのアプリを作る](/skyway/app) → [レンタルサーバーに置く](/skyway/php)       |
-   | Cloudflare版               | [Discordのアプリを作る](/server/discord) → [Cloudflareに置く](/server/cloudflare) |
-   | Vercel版（部屋のサーバー） | [Discordのアプリを作る](/server/discord) → [Vercelに置く](/server/vercel)         |
+   | 置くもの                               | 手順のページ                                         |
+   | -------------------------------------- | ---------------------------------------------------- |
+   | PHP版（SkyWay版）                      | [レンタルサーバーに置く（PHP版）](/skyway/php)       |
+   | Vercel版のトークン発行（SkyWay版）     | [Vercelに置く（SkyWay版）](/skyway/vercel)           |
+   | Cloudflare版のトークン発行（SkyWay版） | [Cloudflareに置く（SkyWay版）](/skyway/cloudflare)   |
+   | Cloudflare版（サーバー版）             | [Cloudflareに置く（サーバー版）](/server/cloudflare) |
+   | Vercel版の部屋のサーバー（サーバー版） | [Vercelに置く（サーバー版）](/server/vercel)         |
 
-4. [Axeの設定](/guide/client-config)で、Axeの`config.json`にサーバーのURLを書きます。
-5. 身内の外にも開くなら、[運営する](/operate/)の章で、費用、安全のしくみ、預かるもの、規約を確かめます。
+置いたあとに読むページは、次のとおりです。
 
-うまくいかないときは、[SkyWay版で困ったとき](/skyway/troubleshooting)か[サーバー版で困ったとき](/server/troubleshooting)を見てください。
+- 新しい版が出たら：[新しい版にする](/operate/update)
+- うまくいかないとき：[SkyWay版で困ったとき](/skyway/troubleshooting)、[サーバー版で困ったとき](/server/troubleshooting)
+- 身内の外にも開くなら：[運営する](/operate/)
 
 ## 用語
 
