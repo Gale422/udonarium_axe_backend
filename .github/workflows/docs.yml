@@ -11,6 +11,8 @@ on:
       - 'docs/**'
       - 'development/**'
       - 'scripts/check-doc-anchors.mjs'
+      # The setup pages show this file as the workflow to copy.
+      - 'scripts/update/workflow.yml'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/docs.yml'

@@ -189,6 +189,21 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  # Runs the update a Deploy button's repository uses (scripts/update/) against temporary git
+  # repositories: that it replaces the files with a release's and keeps what the installer set.
+  update:
+    name: Update script
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - run: npm run test:update
+
   # Checks that every link to a heading, in docs/ and development/, leads to one, and that the site
   # builds (that no link leads to a page that does not exist). docs.yml builds it again on main to
   # publish it.
