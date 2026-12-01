@@ -1,3 +1,15 @@
+# [1.8.0](https://github.com/Xelltis/udonarium_axe_backend/compare/v1.7.0...v1.8.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **cloudflare:** ask for the three login values alone on the Deploy button's page ([3c2f19f](https://github.com/Xelltis/udonarium_axe_backend/commit/3c2f19f4158c0b840f584681b62410c42c6004fe))
+
+
+### Features
+
+* bring a Deploy button's repository to a new release from GitHub's Actions tab ([e4482ff](https://github.com/Xelltis/udonarium_axe_backend/commit/e4482ff7539662a2af29e846b40c0a2d3ac4c47b))
+
 # [1.7.0](https://github.com/Xelltis/udonarium_axe_backend/compare/v1.6.1...v1.7.0) (2026-11-30)
 
 
